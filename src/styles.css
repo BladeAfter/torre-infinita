@@ -227,12 +227,6 @@
   outline: 2px solid #9fefff;
   outline-offset: 2px;
 }
-.siege svg {
-  width: 21px;
-  height: 21px;
-  flex: none;
-  stroke-width: 1.85;
-}
 .siege header,
 .siege footer {
   display: flex;
@@ -271,7 +265,6 @@
 .zone > div,
 .zone span,
 .meter,
-.ornament,
 .pips,
 .slots,
 .siege em,
@@ -368,21 +361,10 @@
 .energy i {
   background: linear-gradient(#36d5f4, #1466b1);
 }
-.meter svg {
-  height: 17px;
-  width: 17px;
-  fill: currentColor;
-}
-.health svg {
-  color: #fa7963;
-}
-.energy svg {
-  color: #55deff;
-}
 .xp {
   height: 3px;
   background: #e5c18147;
-  margin: 7px 2px 0 23px;
+  margin: 7px 2px 0;
 }
 .xp i {
   background: #ffcb78;
@@ -411,19 +393,11 @@
   inset: 0 2px 2px;
   background: radial-gradient(at 50% 90%, #233448, #0a1423 75%);
 }
-.ornament {
-  justify-content: center;
-  gap: 9px;
-  color: var(--gold);
-}
-.ornament i,
+
 .sub i {
   width: 54px;
   height: 1px;
   background: linear-gradient(90deg, transparent, #d49d5a);
-}
-.ornament i:last-child {
-  transform: rotate(180deg);
 }
 .wave strong {
   font-size: clamp(23px, 2vw, 34px);
@@ -459,7 +433,6 @@
 .resources > span,
 .square,
 .siege aside,
-.siege nav,
 .siege dialog section {
   border: 1px solid #af8659;
   background: linear-gradient(160deg, #19293bf5, #080f1ef7);
@@ -476,40 +449,7 @@
   font-size: 20px;
   letter-spacing: 0.5px;
 }
-.coin,
-.alloy {
-  display: inline-block;
-  position: relative;
-  width: 22px;
-  height: 22px;
-  flex: none;
-}
-.coin {
-  background: linear-gradient(145deg, #fff2ac, #eda226 53%, #ab5316);
-  border: 2px solid #ffd472;
-  border-radius: 50%;
-  box-shadow:
-    inset 0 0 0 2px #c47922,
-    1px 2px #663d1a;
-}
-.coin:before {
-  content: "";
-  position: absolute;
-  inset: 4px 5px;
-  background: #ffe49b;
-  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
-}
-.alloy {
-  background: conic-gradient(
-    from 35deg,
-    #629cd9 0 20%,
-    #2c4997 20% 39%,
-    #6094c5 39% 60%,
-    #acf0ff 60% 77%,
-    #508bc1 77%
-  );
-  clip-path: polygon(50% 0, 100% 26%, 100% 74%, 50% 100%, 0 74%, 0 26%);
-}
+
 .square {
   height: 43px;
   min-width: 43px;
@@ -529,14 +469,12 @@
 }
 .siege aside button {
   color: #f1dabc;
-  width: 40px;
+  width: 52px;
   height: 42px;
+  font-size: 14px;
 }
 .siege aside button + button {
   border-top: 1px solid #8e745258;
-}
-.siege aside svg {
-  width: 18px;
 }
 .zone > div {
   gap: 7px;
@@ -544,67 +482,12 @@
   font-weight: bold;
   white-space: nowrap;
 }
-.zone svg {
-  color: var(--gold);
-  width: 18px;
-}
 .zone span {
   font: 500 16px "Barlow Condensed";
   letter-spacing: 0.6px;
   gap: 6px;
   color: #f9e7cb;
   margin-top: 7px;
-}
-.zone span svg {
-  width: 16px;
-}
-.zone span svg + svg {
-  margin-left: 12px;
-}
-.siege nav {
-  display: flex;
-  align-items: center;
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 9px 16px;
-  gap: 4px;
-  border-radius: 13px;
-  background: linear-gradient(#263344f5, #101b2cef 23%, #070f1af7 92%, #283445);
-}
-.siege nav:before,
-.siege nav:after {
-  position: absolute;
-  content: "";
-  width: 11px;
-  height: 11px;
-  border: 2px solid #a87849;
-  background: #ffdb89;
-  left: -6px;
-  transform: rotate(45deg);
-}
-.siege nav:after {
-  left: auto;
-  right: -6px;
-}
-.siege nav button:not(.primary) {
-  width: 77px;
-  flex-direction: column;
-  gap: 5px;
-  font-size: 16px;
-  letter-spacing: 0.7px;
-}
-.siege nav button:not(.primary) svg {
-  width: 29px;
-  height: 29px;
-  color: #f1c389;
-  fill: #be895528;
-  stroke-width: 1.55;
-  filter: drop-shadow(0 2px 3px #000);
-}
-.siege nav button:nth-child(4) svg {
-  fill: #6ee1ff45;
-  color: #80e7ff;
 }
 .siege .primary {
   position: relative;
@@ -643,23 +526,13 @@
     inset 0 0 0 3px #fec7778a,
     inset 0 0 19px #ffab42;
 }
-.primary.pulse:before {
-  background: linear-gradient(#139dbc, #185885);
-  box-shadow:
-    inset 0 0 0 2px #112239,
-    inset 0 0 0 3px #7de2ff66;
-}
-.siege .primary svg {
-  width: 25px;
-  height: 25px;
-}
 .siege dialog {
   margin: auto;
   background: transparent;
   color: inherit;
   max-height: 96dvh;
   max-width: 95vw;
-  width: 425px;
+  width: 460px;
   overflow: visible;
 }
 .siege dialog::backdrop {
@@ -697,8 +570,10 @@
   position: absolute;
   right: 14px;
   top: 14px;
-  width: 40px;
-  height: 40px;
+  width: 54px;
+  height: 36px;
+  font-size: 16px;
+  color: var(--gold);
 }
 .siege dialog .resources {
   margin-bottom: 12px;
@@ -722,9 +597,6 @@
 }
 .siege .row {
   justify-content: flex-start;
-}
-.siege .row svg {
-  color: var(--gold);
 }
 .siege .row span {
   flex: 1;
@@ -787,9 +659,6 @@
   background: #ee634e;
 }
 @media (max-width: 1060px) {
-  .siege nav button:not(.primary) {
-    width: 60px;
-  }
   .siege .primary {
     width: 208px;
     font-size: 15px;
@@ -859,13 +728,6 @@
     font-size: 17px;
     letter-spacing: 0;
   }
-  .ornament i {
-    width: 23px;
-  }
-  .ornament svg {
-    width: 17px;
-    height: 17px;
-  }
   .pips {
     gap: 4px;
     margin-top: 5px;
@@ -898,40 +760,8 @@
   .meter strong {
     line-height: 12px;
   }
-  .meter svg {
-    width: 12px;
-    height: 12px;
-  }
   .xp {
-    margin: 5px 0 0 15px;
-  }
-  .siege nav {
-    width: 100%;
-    max-width: 502px;
-    padding: 8px 5px;
-    gap: 1px;
-    justify-content: space-evenly;
-  }
-  .siege nav button:not(.primary) {
-    width: 16%;
-    font-size: 13px;
-    letter-spacing: 0.2px;
-  }
-  .siege nav button:not(.primary) svg {
-    width: 23px;
-    height: 23px;
-  }
-  .siege nav .primary {
-    width: 39%;
-    font-size: clamp(10px, 2.8vw, 14px);
-    min-height: 51px;
-    padding: 0 4px;
-    gap: 5px;
-    letter-spacing: 0;
-    margin: 0 3px;
-  }
-  .siege .primary svg {
-    width: 18px;
+    margin: 5px 0 0;
   }
   .siege footer {
     min-height: 70px;
@@ -941,29 +771,19 @@
     bottom: 81px;
   }
   .siege aside button {
-    width: 35px;
-    height: 39px;
+    width: 44px;
+    height: 36px;
   }
   .square {
     min-width: 35px;
     height: 35px;
-  }
-  .square svg {
-    width: 17px;
   }
   .resources > span {
     font-size: 16px;
     min-width: 46px;
     padding: 5px 7px;
   }
-  .coin,
-  .alloy {
-    width: 16px;
-    height: 16px;
-  }
-  .coin:before {
-    inset: 2px 3px;
-  }
+
   .siege dialog section {
     padding: 17px;
   }
@@ -1035,27 +855,6 @@
   .siege .pace {
     bottom: 4px;
   }
-  .siege nav {
-    width: 65%;
-    max-width: 505px;
-    padding: 5px;
-  }
-  .siege nav button:not(.primary) {
-    font-size: 13px;
-    width: 16%;
-    gap: 2px;
-  }
-  .siege nav button:not(.primary) svg {
-    width: 21px;
-    height: 21px;
-  }
-  .siege nav .primary {
-    font-size: 12px;
-    min-height: 44px;
-    width: 42%;
-    letter-spacing: 0;
-    padding: 0 4px;
-  }
   .wave {
     padding: 4px 14px 17px;
     min-width: 144px;
@@ -1063,7 +862,7 @@
   .wave strong {
     font-size: 17px;
   }
-  .ornament,
+
   .xp,
   .siege .badge,
   .siege h1 {
@@ -1100,10 +899,6 @@
   background: #270f0be3;
   border-radius: 5px;
 }
-.siege .warning svg {
-  width: 15px;
-  height: 15px;
-}
 @media (max-width: 365px) {
   .siege header .resources {
     flex-direction: column;
@@ -1121,13 +916,6 @@
   .wave strong {
     font-size: 13px;
   }
-  .siege nav .primary {
-    font-size: 10px;
-    gap: 3px;
-  }
-  .siege nav .primary svg {
-    width: 14px;
-  }
   .siege .slots button {
     font-size: 13px;
   }
@@ -1135,5 +923,363 @@
 @media (max-height: 540px) {
   .siege .warning {
     top: calc(var(--top) + 51px);
+  }
+}
+
+/* Full-bleed illustrations leave room for live labels and timers. */
+.siege .painting {
+  display: block;
+  object-fit: cover;
+  pointer-events: none;
+  flex: none;
+}
+.siege .badge img {
+  border: 1px solid #d4a266;
+  border-radius: 6px;
+  aspect-ratio: 1;
+}
+.resources img,
+.siege em img {
+  width: 30px;
+  height: 25px;
+  border-radius: 4px;
+}
+.siege .resources > span {
+  padding: 4px 12px 4px 5px;
+  border-radius: 7px;
+}
+.siege .zone {
+  position: relative;
+  padding-left: 64px;
+}
+.siege .zone img {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 53px;
+  height: 53px;
+  border-radius: 6px;
+  border: 1px solid #bd935b;
+}
+.siege nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.65fr 1fr 1fr;
+  align-items: center;
+  gap: 5px;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(53vw, 710px);
+  padding: 5px;
+  border-radius: 10px;
+  background: linear-gradient(175deg, #243248f7, #060c17f7);
+  border: 1px solid #a27b50;
+  box-shadow:
+    0 6px 21px #03080fbb,
+    inset 0 0 0 2px #081221;
+}
+.siege nav button {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  border-radius: 5px;
+  border: 1px solid #a48157;
+  height: 73px;
+  align-items: flex-end;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.35px;
+  color: #fff4dc;
+  padding: 0 0 5px;
+  text-shadow:
+    0 1px 3px #000,
+    0 0 6px #000;
+}
+.siege nav img,
+.siege nav button::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+  object-position: center 42%;
+}
+.siege nav button::after {
+  content: "";
+  z-index: -1;
+  background: linear-gradient(0deg, #020812 0%, #060e1ce0 19%, transparent 65%);
+  box-shadow: inset 0 0 9px #080e1d88;
+}
+.siege nav .command {
+  height: 81px;
+  color: #ffedc8;
+  border-color: #f6c378;
+  box-shadow: 0 0 9px #ff94204a;
+  font-family: var(--title);
+  font-size: 16px;
+  padding-bottom: 6px;
+  letter-spacing: 0;
+}
+.siege nav .pulse {
+  border-color: #78efff;
+  box-shadow: 0 0 10px #00c6ff5c;
+  color: #c9fcff;
+}
+.siege nav .pulse:disabled {
+  opacity: 1;
+  filter: none;
+}
+.siege nav .pulse:disabled img {
+  filter: saturate(0.45) brightness(0.68);
+}
+.siege .row:has(> img) {
+  padding: 0 10px 0 0;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 74px;
+  gap: 6px;
+}
+.siege .row > img {
+  width: 26%;
+  height: 100%;
+  position: absolute;
+  inset: 0 auto 0 0;
+  mask-image: linear-gradient(90deg, black 70%, transparent);
+  z-index: -1;
+}
+.siege .row:has(> img) {
+  padding-left: 27%;
+  padding-block: 9px;
+}
+.siege .row:disabled {
+  opacity: 1;
+  filter: none;
+  color: #bcc7d7;
+}
+.siege .row:disabled em {
+  color: #eea79a;
+}
+.siege .row:disabled > img {
+  filter: saturate(0.67) brightness(0.72);
+}
+.siege .scroll .perk {
+  --rim: #afc1cf;
+  background: linear-gradient(115deg, #1e3046, #101a29);
+  border-color: color-mix(in srgb, var(--rim), #122036 52%);
+  padding: 13px 10px 13px 40%;
+  min-height: 110px;
+  margin: 0 0 10px;
+}
+.siege .perk.tier2 {
+  --rim: #68e0ff;
+  background: linear-gradient(115deg, #134568, #0b2336);
+}
+.siege .perk.tier3 {
+  --rim: #ffc883;
+  background: linear-gradient(115deg, #633820, #281c20);
+}
+.siege .perk > img {
+  width: 43%;
+  mask-image: linear-gradient(90deg, black 60%, transparent);
+}
+.siege .perk b {
+  display: block;
+  font: 700 17px/1.2 var(--title);
+  padding: 4px 0;
+  color: #fff5dd;
+}
+.siege .perk small:first-child {
+  color: var(--rim);
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.siege .perk small:last-child {
+  font-size: 16px;
+  color: #e0e8f4;
+}
+.siege .scroll .perk:last-child {
+  margin-bottom: 0;
+}
+.siege .chosen {
+  box-shadow: inset 0 0 12px #df93332e;
+}
+.siege button.row:focus-visible {
+  outline-offset: -3px;
+}
+@media (max-width: 1150px) {
+  .siege .zone {
+    padding-left: 0;
+  }
+  .siege .zone img {
+    display: none;
+  }
+  .siege nav .command {
+    font-size: 14px;
+  }
+}
+@media (max-width: 925px) {
+  .siege nav {
+    width: min(100%, 610px);
+  }
+  .siege .zone,
+  .siege .pace {
+    position: absolute;
+    bottom: 105px;
+  }
+  .siege .zone {
+    padding-left: 51px;
+  }
+  .siege .zone img {
+    display: block;
+    width: 43px;
+    height: 43px;
+  }
+}
+@media (max-width: 690px) {
+  .siege nav {
+    gap: 3px;
+    padding: 4px;
+  }
+  .siege nav button {
+    height: 62px;
+    font-size: 14px;
+    letter-spacing: 0;
+    padding-bottom: 4px;
+  }
+  .siege nav .command {
+    height: 68px;
+    font:
+      600 clamp(13px, 3.65vw, 16px) "Barlow Condensed",
+      sans-serif;
+  }
+  .siege .zone,
+  .siege .pace {
+    bottom: 88px;
+  }
+  .siege .square {
+    font-size: 14px;
+    padding: 0 6px;
+  }
+  .siege .right {
+    gap: 5px;
+  }
+  .siege .resources > span {
+    min-width: 0;
+    padding: 3px 6px 3px 3px;
+    font-size: 15px;
+    gap: 4px;
+  }
+  .resources img,
+  .siege em img {
+    width: 21px;
+    height: 21px;
+  }
+  .siege .perk b {
+    font-size: 16px;
+  }
+  .siege .scroll .perk {
+    padding-left: 38%;
+    min-height: 101px;
+  }
+  .siege .perk small:last-child {
+    font-size: 15px;
+  }
+}
+@media (max-width: 405px) {
+  .siege .zone {
+    padding: 0;
+  }
+  .siege .zone img {
+    display: none;
+  }
+  .siege .right .square {
+    min-width: 0;
+    font-size: 13px;
+  }
+  .siege .resources > span {
+    padding: 3px 4px;
+    gap: 3px;
+  }
+  .siege .right .resources > span {
+    padding: 3px;
+  }
+  .siege h2 {
+    font-size: 18px;
+  }
+  .siege .perk b {
+    font:
+      600 19px/1.1 "Barlow Condensed",
+      sans-serif;
+  }
+  .siege .row {
+    font-size: 16px;
+  }
+  .siege .row small {
+    font-size: 14px;
+  }
+  .siege .scroll .perk {
+    padding-left: 36%;
+  }
+  .siege .perk > img {
+    width: 38%;
+  }
+}
+@media (max-width: 365px) {
+  .siege nav button {
+    font-size: 12px;
+  }
+  .siege nav .command {
+    font-size: 13px;
+  }
+  .siege dialog section {
+    padding: 12px;
+  }
+  .siege header .resources {
+    flex-direction: row;
+  }
+  .siege .right {
+    padding-top: 37px;
+  }
+  .siege .right .square {
+    font-size: 12px;
+    padding-inline: 4px;
+  }
+}
+@media (max-height: 540px) {
+  .siege nav {
+    width: min(68%, 540px);
+    padding: 3px;
+    gap: 3px;
+  }
+  .siege nav button {
+    height: 48px;
+    font-size: 13px;
+    padding-bottom: 2px;
+  }
+  .siege nav .command {
+    height: 52px;
+    font-size: 14px;
+  }
+  .siege .scroll .perk {
+    min-height: 74px;
+    margin-bottom: 5px;
+    padding-block: 5px;
+  }
+  .siege .perk b {
+    font:
+      600 17px/1 "Barlow Condensed",
+      sans-serif;
+    padding-block: 2px;
+  }
+  .siege .perk small:last-child {
+    font-size: 14px;
+  }
+  .siege .pace {
+    bottom: 4px;
   }
 }

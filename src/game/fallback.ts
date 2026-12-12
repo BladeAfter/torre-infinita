@@ -54,6 +54,7 @@ export function fallback(canvas: HTMLCanvasElement) {
     positions.forEach(({ x, z }, i) => {
       disc(x, z, 0.5, "#c9a066");
       disc(x, z, 0.41, "#24354a");
+      disc(x, z, 0.22, "#53edff");
       if (b.sockets[i]) {
         c.fillStyle = "#67efff";
         c.fillRect(x - 0.2, z - 0.68, 0.4, 0.8);

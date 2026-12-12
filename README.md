@@ -7,7 +7,7 @@ Uma defesa em tempo real no Vale das Ruínas, em português. A arena é renderiz
 Abra o HTML portátil em um navegador atualizado ou inicie o projeto local. Na primeira partida, toque em **Iniciar cerco**. A torre escolhe alvos e atira automaticamente. O pulso atinge a horda e atordoa os sobreviventes. Sua recarga é de oito segundos.
 
 - Arraste para mover a câmera. Use dois dedos, a roda do mouse ou os botões laterais para aproximar e afastar.
-- Toque em um **+** da base ou em **Módulos** para construir. O canhão custa as 12 unidades iniciais de liga. Desmontar devolve metade da liga investida, arredondada para baixo.
+- Toque em uma das bases iluminadas ou em **Módulos** para construir. O canhão custa as 12 unidades iniciais de liga. Desmontar devolve metade da liga investida, arredondada para baixo.
 - Abra **Forja** para gastar créditos. Em **Energia**, distribua a potência entre ataque, defesa e regeneração. Em **Mira**, altere as prioridades.
 - A cada nível, escolha uma das três melhorias oferecidas. Os painéis, a troca de aba e as escolhas interrompem a ação.
 - Use **P** para pausar, **Esc** para fechar painéis e **Espaço** para iniciar ou usar o pulso quando nenhum botão tiver foco.
@@ -41,6 +41,10 @@ O último comando gera `dist/Eternal-Tower.html` com código, estilos, fontes, �
 - `src/game/art.ts` cria o terreno, os modelos e as texturas procedurais originais. O campo usa lotes de InstancedMesh. `arena.ts` controla luz, câmera, partículas e qualidade. Nos níveis baixo e médio, a cor e a profundidade da geometria fixa são recalculadas quando a câmera ou a resolução muda. A cena dinâmica continua em 3D. A qualidade automática considera o FPS medido. A opção Ultra aumenta o limite de resolução e usa sombras suaves.
 - `src/game/fallback.ts` é o renderizador simplificado. `src/game/Siege.tsx` monta o painel de comando e os diálogos. As entidades não criam componentes React.
 - `src/test/tower-game.test.ts` verifica economia, disparos, habilidades, limites, chefes, energia, progressão e reprodutibilidade.
+
+## Arte da interface
+
+As 34 ilustrações originais em `src/game/paintings/` foram geradas com o gerador de imagens integrado e exportadas em WebP. O componente Painting associa as cenas aos comandos, melhorias, módulos e recursos. Os rótulos e valores permanecem em texto acessível, separado da arte.
 
 ## Regras da partida
 

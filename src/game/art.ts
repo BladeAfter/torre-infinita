@@ -441,7 +441,9 @@ export function landscape(b: Batch) {
   for (const { x, z } of positions) {
     put("pillar", brass, x, 0.26, z, 0.58, 0.18, 0.58);
     put("pillar", slate, x, 0.37, z, 0.49, 0.1, 0.49);
-    for (let i = 0; i < 2; i++) put("box", gold, x, 0.43, z, 0.48, 0.02, 0.08, (i * Math.PI) / 2);
+    put("ring", cyan, x, 0.43, z, 0.38, 0.38, 1, 0, Math.PI / 2, 0, "lit");
+    put("gem", cyan, x, 0.51, z, 0.13, 0.24, 0.13, 0, 0, 0, "lit");
+    b.glow(x, 0.55, z, 0x00caff, 0.95);
   }
   for (const i of [-1, 1])
     for (const j of [-1, 1]) {
