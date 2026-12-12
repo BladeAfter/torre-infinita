@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Game architecture
+- Keep deterministic defense rules in `src/lib/tower-game.ts` and their tests in `src/test/tower-game.test.ts` so balancing and purchases are independently verifiable.
+- Keep gameplay and records in React session state; no persistent leaderboard or accounts are provided.
+- Advance gameplay only while playing, and keep arena pan/zoom independent of simulation coordinates so visual navigation never changes combat.
