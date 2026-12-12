@@ -1,3 +1,5 @@
+import { outlet, flight } from "../lib/motion";
+import { positions } from "../lib/tower-game";
 import { expect, describe, it } from "vitest";
 import { Battle, STEP, special, waveSize, modules, type Mod } from "../lib/tower-game";
 const advance = (b: Battle, s: number) => {
@@ -201,4 +203,61 @@ describe("Comportamentos especiais", () => {
     expect(near.hp).toBeGreaterThan(10);
     expect(far.hp).toBe(10);
   });
+});
+
+describe("Arsenal", () => {
+  it("sincroniza quatro plataformas, bocas e colisões", () => {
+    const b = empty();
+    b.alloy = 200;
+    b.core.lock = 99;
+    const kinds = ["cannon", "shell", "bolt", "frost"] as const;
+    kinds.forEach((k, i) => {
+      b.build(i, k);
+      const p = positions[i]!;
+      b.spawn("giant", { x: p.x * 3, z: p.z * 3 }).stun = 2;
+    });
+    const seen = new Set<string>();
+    const damage = new Map<number, number>();
+    for (let step = 0; step < 22; step++) {
+      b.step();
+      for (const s of b.shots.active)
+        if (!s.age) {
+          const i = kinds.findIndex((k) => k === s.type);
+          const m = b.sockets[i]!;
+          const tip = outlet(m, positions[i]!);
+          expect(s.x).toBeCloseTo(tip.x);
+          expect(s.z).toBeCloseTo(tip.z);
+          expect(flight(s).y).toBeCloseTo(tip.y);
+          expect(Math.sin(m.angle) * s.vz - Math.cos(m.angle) * s.vx).toBeCloseTo(0);
+          seen.add(s.type);
+          damage.set(s.target, (damage.get(s.target) ?? 0) + s.power);
+        }
+    }
+    expect(seen.size).toBe(4);
+    for (const m of b.sockets) if (m) m.lock = 10;
+    advance(b, 1.5);
+    for (const e of b.enemies.active) expect(e.max - e.hp).toBeCloseTo(damage.get(e.id) ?? 0);
+  });
+  it("aplica ricochete uma vez só, após o segundo percurso", () => {
+    const b = empty();
+    b.buffs.ricochet = 1;
+    const a = b.spawn("giant", { x: 4, z: 0 }),
+      c = b.spawn("giant", { x: 6, z: 0 });
+    a.stun = c.stun = 2;
+    advance(b, 0.24);
+    expect(a.hp).toBeLessThan(a.max);
+    expect(c.hp).toBe(c.max);
+    advance(b, 0.3);
+    expect(c.max - c.hp).toBeCloseTo(16.1);
+    expect(a.max - a.hp).toBeCloseTo(23);
+  });
+});
+
+it("perfura dois alvos, uma vez cada", () => {
+  const b = empty();
+  b.buffs.pierce = 1;
+  const group = [3, 5, 7].map((x) => b.spawn("giant", { x, z: 0 }));
+  group.forEach((e) => (e.stun = 1));
+  advance(b, 0.6);
+  expect(group.map((e) => Math.round(e.max - e.hp))).toEqual([23, 23, 0]);
 });

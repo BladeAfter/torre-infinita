@@ -117,9 +117,21 @@ export function createArena(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     aura.intensity = 16 + 4 * Math.sin(t * 3);
     torches.forEach((l, i) => (l.intensity = 3.6 + Math.sin(i + t * 12)));
     dynamic.reset();
-    citadel(dynamic, game, t);
+    citadel(dynamic, game, t, v.zoom < 0.85 ? 0 : detail);
     for (const e of game.enemies.active) creature(dynamic, e, t);
-    effects(dynamic, game);
+    effects(
+      dynamic,
+      game,
+      detail,
+      (x, z) => Math.abs(x - v.x) < camera.right + 3 && Math.abs(z - v.z) * 0.77 < camera.top + 5,
+    );
+    const flash =
+      detail >= 2 && game.effects.active.find((f) => f.type === "blast" && f.life > 0.5);
+    if (flash) {
+      aura.position.set(flash.x, 1.6, flash.z);
+      aura.color.setHex(0xff9228);
+      aura.intensity = 48 * (flash.life - 0.5);
+    } else aura.color.setHex(0x18daff);
     fires.forEach(({ x, y, z }, i) => {
       const h = 0.42 + 0.13 * Math.sin(i + t * 9);
       dynamic.put("gem", 0xff8222, x, y + 0.22, z, 0.18, h, 0.18, t, 0, 0.16, "lit");

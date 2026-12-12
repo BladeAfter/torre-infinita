@@ -1,3 +1,4 @@
+import { arsenal, blade, barrel, projectile } from "./arsenal";
 import * as T from "three";
 import { polar, positions, colors, type Mod, type Battle, type Enemy } from "../lib/tower-game";
 
@@ -24,7 +25,27 @@ function haloTexture() {
   ctx.fillRect(0, 0, 128, 128);
   return new T.CanvasTexture(c);
 }
+function brushedMetal() {
+  const data = new Uint8Array(128 * 128 * 4),
+    random = randomSource(711);
+  for (let row = 0; row < 128; row++) {
+    const grain = random() < 0.06 ? 36 : 0;
+    for (let col = 0; col < 128; col++) {
+      const tone = 251 - grain - random() * 17;
+      data.set([tone, tone, tone, 255], 4 * (row * 128 + col));
+    }
+  }
+  const tex = new T.DataTexture(data, 128, 128);
+  tex.generateMipmaps = true;
+  tex.minFilter = T.LinearMipmapLinearFilter;
+  tex.magFilter = T.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
 const geo = () => ({
+  blade: blade(),
+  barrel: barrel(),
+  orb: new T.SphereGeometry(1, 14, 10),
   box: new T.BoxGeometry(),
   stone: new T.DodecahedronGeometry(1),
   rock: new T.IcosahedronGeometry(1),
@@ -36,8 +57,11 @@ const geo = () => ({
   plane: new T.PlaneGeometry(),
 });
 type Shape = keyof ReturnType<typeof geo>;
-type Finish = "matte" | "lit" | "glow" | "shade";
+type Finish = "metal" | "matte" | "lit" | "glow" | "shade";
 const capacities = {
+  blade: 128,
+  barrel: 8,
+  orb: 64,
   box: 4600,
   stone: 2200,
   rock: 3500,
@@ -56,6 +80,12 @@ export class Batch {
   private color = new T.Color();
   private texture = haloTexture();
   private materials = {
+    metal: new T.MeshStandardMaterial({
+      map: brushedMetal(),
+      metalness: 0.55,
+      roughness: 0.32,
+      side: T.DoubleSide,
+    }),
     matte: new T.MeshStandardMaterial({ flatShading: true, roughness: 0.86 }),
     lit: new T.MeshBasicMaterial(),
     glow: new T.MeshBasicMaterial({
@@ -95,8 +125,8 @@ export class Batch {
       mesh = new T.InstancedMesh(this.shapes[s], this.materials[f], capacities[s]);
       mesh.count = 0;
       mesh.frustumCulled = false;
-      mesh.castShadow = f === "matte" && s !== "rock";
-      mesh.receiveShadow = f === "matte";
+      mesh.castShadow = (f === "metal" || f === "matte") && s !== "rock";
+      mesh.receiveShadow = f === "metal" || f === "matte";
       if (!this.fixed) mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
       if (f === "glow") mesh.renderOrder = 2;
       this.batches.set(key, mesh);
@@ -132,6 +162,7 @@ export class Batch {
     for (const m of this.batches.values()) m.dispose();
     for (const g of Object.values(this.shapes)) g.dispose();
     for (const m of Object.values(this.materials)) m.dispose();
+    this.materials.metal.map?.dispose();
     this.texture.dispose();
   }
 }
@@ -455,7 +486,7 @@ export function landscape(b: Batch) {
   b.flush();
   return flames;
 }
-export function citadel(b: Batch, g: Battle, t: number) {
+export function citadel(b: Batch, g: Battle, t: number, detail: number) {
   const put = b.put.bind(b),
     stage = g.stage;
   const top = 3.35 + stage * 0.135;
@@ -520,7 +551,13 @@ export function citadel(b: Batch, g: Battle, t: number) {
       0,
       i ? "matte" : "lit",
     );
-  b.glow(0, y + 0.16, 0.23, 0x00dfff, 3.6);
+  b.glow(
+    0,
+    y + 0.16,
+    0.23,
+    g.health < 25 ? colors.red : 0x00dfff,
+    1.35 + g.energy * 0.011 + Math.max(0, 0.17 - g.core.fired) * 5,
+  );
   if (stage >= 2)
     for (let j = 0; j < stage; j++) {
       const p = polar(t * 0.32 + (j * tau) / stage, 1.64);
@@ -529,66 +566,14 @@ export function citadel(b: Batch, g: Battle, t: number) {
   if (g.shield > 0)
     for (let i = 0; i < 3; i++)
       put("ring", 0x5fe6ff, 0, 1.05 + i * 0.48, 0, 2.12, 2.12, 0.8, t, 1.54, 0, "lit");
-  if (g.buffs.orbit) {
-    const p = polar(g.time * 2, 3.2);
-    put("gem", gold, p.x, 0.93, p.z, 0.16, 0.23, 0.79, g.time * 2 + Math.PI / 2);
-    b.glow(p.x, 1, p.z, colors.amber, 1.45);
+  for (let i = 0; i < 10; i++) {
+    const a = (i * tau) / 10 + 0.314,
+      q = polar(a, 1.17);
+    put("ring", gold, q.x, 2.36, q.z, 0.165, 0.25, 2, a, 0, 0, "metal");
+    const u = polar(a + t * 0.38, 1.35);
+    put("box", gold, u.x, top - 0.23, u.z, 0.22, 0.16, 0.18, a + t * 0.38, 0, 0, "metal");
   }
-  g.sockets.forEach((m, i) => {
-    if (!m) return;
-    const { x, z } = positions[i]!,
-      h = 1.2 + Math.min(1, m.level * 0.1);
-    const palette: Record<Mod, number> = {
-      cannon: gold,
-      bolt: light,
-      shell: 0xff743e,
-      tesla: cyan,
-      drone: cyan,
-      laser: colors.red,
-      fire: colors.amber,
-      frost: colors.ice,
-      gravity: colors.violet,
-      gate: colors.violet,
-      repair: colors.green,
-      reactor: cyan,
-      ward: colors.ice,
-    };
-    const k = m.kind,
-      c = m.lock > 0 ? 0x66443d : palette[k];
-    put("taper", steel, x, 0.74, z, 0.49, 0.64, 0.49);
-    put("pillar", gold, x, 1.06, z, 0.43, 0.13, 0.43);
-    const p = polar(m.angle, 0.38);
-    if (["cannon", "shell", "bolt", "laser", "fire"].includes(k)) {
-      put("box", slate, x, h, z, 0.68, 0.5, 0.76, m.angle);
-      put(
-        "pillar",
-        c,
-        x + p.x,
-        h + 0.1,
-        z + p.z,
-        k === "bolt" ? 0.08 : 0.19,
-        1,
-        0.18,
-        m.angle,
-        1.38,
-      );
-      if (k === "bolt") put("box", brass, x + p.x, h + 0.09, z + p.z, 1.25, 0.13, 0.16, m.angle);
-    } else if (k === "gate" || k === "gravity" || k === "ward") {
-      put("ring", c, x, h + 0.22, z, 0.46, 0.46, 5, m.angle, t * 0.45, 0, "lit");
-      put("gem", c, x, h + 0.22, z, 0.23, 0.4, 0.24, t);
-    } else {
-      put("gem", c, x, h + 0.37, z, 0.33, 0.62, 0.33, t, 0, 0, "lit");
-      for (let j = 0; j < (k === "tesla" ? 4 : 2); j++)
-        put("pillar", brass, x, h + j * 0.17, z, 0.38, 0.09, 0.38);
-    }
-    b.glow(x, h + 0.4, z, c, 1.4);
-    if (k === "drone" || m.guardian > 0) {
-      const p = m.unit;
-      put("rock", steel, p.x, 1.42, p.z, 0.41, 0.33, 0.38);
-      put("box", gold, p.x, 1.57, p.z, 1.38, 0.09, 0.19, t * 6);
-      b.glow(p.x, 1.47, p.z, c, 1.3);
-    }
-  });
+  arsenal(b, g, t, detail);
 }
 export function creature(b: Batch, e: Enemy, time: number) {
   const { size: s, kind: k } = e;
@@ -599,8 +584,27 @@ export function creature(b: Batch, e: Enemy, time: number) {
       : e.state === "attack"
         ? 0.22 * Math.max(0, 1 - ((k === "archer" || k === "summoner" ? 2 : 1.4) - e.attack) * 4)
         : 0;
-  const x = e.x * (1 - lunge / distance),
-    z = e.z * (1 - lunge / distance);
+  const x = e.x * (1 + (Math.max(0, e.hit) * 7 * e.kick - lunge) / distance),
+    z = e.z * (1 + (Math.max(0, e.hit) * 7 * e.kick - lunge) / distance);
+  if (e.shock > 0)
+    for (let j = 0; j < 3; j++)
+      b.put(
+        "box",
+        cyan,
+        x,
+        0.55 * s + j * 0.21,
+        z,
+        0.088,
+        0.55,
+        0.08,
+        time,
+        0,
+        j % 2 ? 0.7 : -0.7,
+        "lit",
+      );
+  if (e.scorch > 0) b.glow(x, 0.76 * s, z, colors.red, s * 1.65);
+  if (e.stun > 0 && e.slow > 0)
+    b.put("gem", colors.ice, x, 0.5 * s, z, 0.43 * s, 0.87 * s, 0.42 * s);
   if (e.state === "windup") b.glow(x, 0.94 * s, z, colors.red, 1.4 * s);
   if (e.cast < 0.6 && ["jammer", "healer", "summoner", "boss", "titan"].includes(k))
     b.put(
@@ -725,32 +729,89 @@ export function creature(b: Batch, e: Enemy, time: number) {
     );
   }
 }
-export function effects(b: Batch, g: Battle) {
-  for (const s of g.shots.active) {
-    const a = Math.atan2(s.vx, s.vz),
-      t = s.age / (s.age + s.life),
-      y =
-        s.type === "enemy"
-          ? 0.9
-          : s.type === "shell"
-            ? 1 + Math.sin(t * Math.PI) * 4
-            : (s.type === "core" ? 4.45 + g.stage * 0.135 : 1.55) * (1 - t) + 0.63 * t;
-    b.put("gem", 0xffffff, s.x, y, s.z, 0.112, 0.11, 0.34, a, 0, 0, "lit");
-    for (let j = 0; j < 4; j++)
-      b.glow(s.x - s.vx * j * 0.009, y + j * 0.04, s.z - s.vz * j * 0.009, s.tint, 1.1 - j * 0.15);
-  }
+export function effects(
+  b: Batch,
+  g: Battle,
+  detail: number,
+  visible: (x: number, z: number) => boolean,
+) {
+  for (const s of g.shots.active) if (visible(s.x, s.z)) projectile(b, s, detail);
+  let budget = [36, 68, 120, 200][detail]!;
   for (const f of g.effects.active) {
+    if (!visible(f.x, f.z) || budget-- <= 0) continue;
     const r = f.radius,
       t = 1 - f.life / f.duration;
-    if (f.type === "ring" || f.type === "well" || f.type === "burn") {
+    if (f.type === "flame") {
+      for (let j = 0; j < 4 + detail; j++) {
+        const q = (t + j * 0.17) % 1,
+          w = 0.11 + q * 0.19;
+        b.put(
+          "rock",
+          j % 2 ? 0xff7122 : 0xffd454,
+          f.x + (f.end.x - f.x) * q,
+          1.45 - 0.6 * q + Math.sin(j + t * 5) * 0.1,
+          f.z + (f.end.z - f.z) * q,
+          w,
+          w,
+          w,
+          j,
+          t * 4,
+          0,
+          "lit",
+        );
+      }
+    } else if (f.type === "blast" || f.type === "ash") {
+      const dead = f.type === "ash";
+      if (!dead) b.glow(f.x, 0.87, f.z, colors.amber, 3 * r * (1 - t) ** 3);
+      for (let j = 0; j < 4 + detail * 2; j++) {
+        const a = j * 2.4,
+          q = polar(a, r * (dead ? 0.36 : 0.68) * t),
+          w = (1 - t) * r * 0.145;
+        b.put(
+          "rock",
+          dead ? 0x863043 : 0x645b55,
+          f.x + q.x,
+          0.16 + r * (dead ? 0.75 * (1 - t) : 0.85 * Math.sin(t * Math.PI)),
+          f.z + q.z,
+          w,
+          w * 1.4,
+          w,
+          a,
+          t * 5,
+        );
+        if (!dead)
+          b.put("box", 0x291a19, f.x + q.x, 0.05, f.z + q.z, 0.046 * (1 - t), 0.03, r * 0.45, a);
+      }
+    } else if (f.type === "ring" || f.type === "well" || f.type === "burn") {
+      if (f.type === "well") {
+        for (let j = 0; j < 3; j++) {
+          const angle = t * 7 + j * 2.09,
+            q = polar(angle, 0.32);
+          b.put(
+            "ring",
+            f.tint,
+            f.x + q.x,
+            0.64 + j * 0.08,
+            f.z + q.z,
+            r * (0.3 + j * 0.14),
+            r * 0.33,
+            1.6,
+            angle,
+            1.4,
+            0,
+            "lit",
+          );
+        }
+        b.put("orb", 0x0c0428, f.x, 0.67, f.z, 0.46, 0.46, 0.46);
+      }
       const d = f.type === "ring" ? t * r : r * (0.85 + Math.sin(18 * t) * 0.13);
       b.put("ring", f.tint, f.x, 0.5, f.z, d, d, 2 * (1 - t), 0, Math.PI / 2, 0, "lit");
-      for (let j = 0; j < 14; j++) {
-        const p = polar((j * tau) / 14 + t * 4, d);
+      for (let j = 0; j < 6 + detail * 3; j++) {
+        const p = polar((j * tau) / (6 + detail * 3) + t * 4, d);
         b.glow(f.x + p.x, 0.55, f.z + p.z, f.tint, 0.87 * (1 - t));
       }
     } else if (f.type === "burst") {
-      for (let j = 0; j < 9; j++) {
+      for (let j = 0; j < 4 + detail * 2; j++) {
         const p = polar(j * 2.4, r * t * 0.87);
         b.put(
           "gem",

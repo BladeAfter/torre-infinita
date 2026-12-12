@@ -232,7 +232,7 @@ function Panel({ s }: { s: Session }) {
                   change();
                 }}
               >
-                <Painting name={k} />
+                <Painting name={k === "pierce" ? "rate" : k} />
                 <span>
                   <small>{["", "Comum", "Avançada", "Especial"][perks[k][2]]}</small>
                   <b>{perks[k][0]}</b>

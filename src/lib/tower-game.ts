@@ -1,3 +1,4 @@
+import { aimMount, outlet } from "./motion";
 // Coordinates are in arena units. Only the fixed-step simulation writes combat state.
 export const STEP = 1 / 60;
 export const kinds = [
@@ -36,6 +37,7 @@ export const perks = {
   volley: ["Disparo duplo", "O núcleo mira um inimigo adicional.", 3],
   shock: ["Reação em cadeia", "Cada abate explode nos arredores.", 3],
   orbit: ["Anel orbital", "Uma lâmina em órbita atinge inimigos.", 2],
+  pierce: ["Perfuração", "As adagas atravessam o primeiro alvo e atingem mais um.", 2],
   ricochet: ["Ricochete", "Cada tiro do núcleo salta para outro alvo.", 2],
   ice: ["Geada", "Os tiros do núcleo retardam o alvo.", 1],
   mend: ["Autorreparo", "Recupera 1 de vida por segundo.", 1],
@@ -110,9 +112,14 @@ export type Enemy = Point & {
   cast: number;
   age: number;
   hidden: boolean;
+  kick: number;
+  scorch: number;
+  shock: number;
   state: "march" | "windup" | "attack" | "stun" | "hit";
 };
-type Shot = Point & {
+export type Shot = Point & {
+  startY: number;
+  bounced: boolean;
   vx: number;
   vz: number;
   age: number;
@@ -130,7 +137,7 @@ type Effect = Point & {
   duration: number;
   radius: number;
   tint: number;
-  type: "beam" | "ring" | "burst" | "well" | "burn" | "arc";
+  type: "ash" | "blast" | "flame" | "beam" | "ring" | "burst" | "well" | "burn" | "arc";
 };
 export type Socket = {
   kind: Mod;
@@ -139,6 +146,10 @@ export type Socket = {
   wait: number;
   lock: number;
   angle: number;
+  pitch: number;
+  charge: number;
+  fired: number;
+  mounted: number;
   target: number;
   guardian: number;
   unit: Point;
@@ -150,6 +161,10 @@ const socket = (kind: Mod): Socket => ({
   wait: 0,
   lock: 0,
   angle: 0,
+  pitch: 0,
+  charge: 0,
+  fired: 99,
+  mounted: 0,
   target: -1,
   guardian: 0,
   unit: { ...center },
@@ -210,7 +225,14 @@ export class Battle {
   choices: Perk[] = [];
   buffs: Partial<Record<Perk, number>> = {};
   serial = 0;
-  audio = 0;
+  sounds: { kind: Shot["type"]; phase: "wind" | "fire" | "impact" | "load" | "turn" | "travel" }[] =
+    [];
+  private sound(
+    kind: Shot["type"],
+    phase: "wind" | "fire" | "impact" | "load" | "turn" | "travel",
+  ) {
+    if (this.sounds.length < 24) this.sounds.push({ kind, phase });
+  }
   hurt = 0;
   orbitWait = 0;
   constructor(private seed = 42) {
@@ -339,6 +361,9 @@ export class Battle {
       age: 0,
       hidden: kind === "burrow",
       state: "march",
+      kick: 0,
+      scorch: 0,
+      shock: 0,
     });
   }
   private director() {
@@ -399,14 +424,15 @@ export class Battle {
   private hit(e: Enemy, power: number) {
     if (e.hp <= 0) return;
     e.hp -= power * (e.kind === "tank" ? 0.85 : 1);
-    e.hit = 0.105;
+    e.hit = 0.14;
+    e.kick = Math.min(0.22, (power / e.max) * 0.36) / e.size;
     e.state = "hit";
     if (e.hp > 0) return;
     this.kills++;
     this.xp += e.size > 1.5 ? 5 : 1;
     this.coins += 15;
     this.alloy += e.size > 1.5 ? 6 : this.kills % 3 === 0 ? 1 : 0;
-    this.fx("burst", e, colors.amber, e.size);
+    this.fx("ash", e, colors.amber, e.size, 0.48);
     if (this.buffs.shock) this.grid.near(e, 1.65, (t) => this.hit(t, this.damage * 0.36));
   }
   private harm(amount: number) {
@@ -440,12 +466,22 @@ export class Battle {
     });
     return chosen as Enemy | undefined;
   }
-  private shoot(p: Point, e: Point, type: Shot["type"], power: number, target = -1) {
+  private shoot(
+    p: Point,
+    e: Point,
+    type: Shot["type"],
+    power: number,
+    target = -1,
+    startY = type === "core" ? 4.46 + this.stage * 0.135 : 1.42,
+    bounced = false,
+  ) {
     const d = Math.max(0.01, dist(p, e)),
       speed = type === "enemy" ? 6 : type === "shell" ? 7 : 18;
     this.shots.add({
       x: p.x,
       z: p.z,
+      startY,
+      bounced,
       vx: ((e.x - p.x) * speed) / d,
       vz: ((e.z - p.z) * speed) / d,
       life: type === "bolt" ? 1 : d / speed,
@@ -454,7 +490,10 @@ export class Battle {
       type,
 
       target,
-      pierced: type === "bolt" ? new Set<number>() : null,
+      pierced:
+        type === "bolt" || (type === "core" && this.buffs.pierce && !bounced)
+          ? new Set<number>()
+          : null,
       tint:
         type === "enemy"
           ? colors.red
@@ -462,11 +501,13 @@ export class Battle {
             ? colors.amber
             : colors.cyan,
     });
-    this.audio++;
+    this.sound(type, "fire");
   }
   private projectiles() {
-    for (const s of this.shots.active) {
-      if (s.type === "core" || s.type === "drone") {
+    const shots = this.shots.active;
+    for (let i = shots.length - 1; i >= 0; i--) {
+      const s = shots[i]!;
+      if ((s.type === "core" && !s.pierced?.size) || s.type === "drone") {
         const e = this.enemies.active.find((e) => e.id === s.target && e.hp > 0);
         if (e) {
           const d = dist(s, e) || 0.001;
@@ -475,6 +516,7 @@ export class Battle {
           s.life = d / 18;
         }
       }
+      if (s.age < 0.06 && s.age + STEP >= 0.06 && s.life > 0.1) this.sound(s.type, "travel");
       const dt = Math.min(STEP, s.life);
       s.x += s.vx * dt;
       s.z += s.vz * dt;
@@ -484,10 +526,30 @@ export class Battle {
         if (s.life <= 0) this.harm(s.power);
         continue;
       }
+      if (s.type === "frost") {
+        if (s.life <= 0) {
+          this.sound("frost", "impact");
+          this.grid.near(s, 2, (e) => {
+            e.slow = 3;
+            e.stun = 0.75;
+            this.hit(e, s.power);
+          });
+          this.fx("ring", s, colors.ice, 2);
+          this.fx("burst", s, colors.ice, 1.35);
+        }
+        continue;
+      }
       if (s.type === "shell" || s.type === "cannon") {
         if (s.life <= 0) {
           const r = s.type === "shell" ? 2.9 : 1.85;
-          this.grid.near(s, r, (e) => this.hit(e, s.power));
+          this.sound(s.type, "impact");
+          this.grid.near(s, r, (e, d) => {
+            this.hit(e, s.power);
+            const shift = (0.38 * (1 - d / r)) / (Math.max(d, 0.1) * e.size);
+            e.x += (e.x - s.x) * shift;
+            e.z += (e.z - s.z) * shift;
+          });
+          this.fx("blast", s, colors.amber, r, 0.7);
           this.fx("burst", s, colors.amber, r);
           this.fx("ring", s, colors.amber, r);
           if (s.type === "shell" && this.has("fire")) this.fx("burn", s, colors.red, r, 2.5);
@@ -496,20 +558,28 @@ export class Battle {
       }
       this.grid.near(s, 1.4, (e, d) => {
         if (s.pierced?.has(e.id) || d > 0.42 * e.size || s.age < 0) return;
-        if (s.type !== "bolt" && e.id !== s.target) return;
+        if (s.type !== "bolt" && !s.pierced?.size && e.id !== s.target) return;
+        this.sound(s.type, "impact");
         this.hit(e, s.power);
+        this.fx("burst", e, s.tint, 0.52, 0.19);
         s.pierced?.add(e.id);
-        if (s.type !== "bolt") {
+        if (s.type === "core" && s.pierced?.size === 1) {
+          s.age = 0;
+          s.life = 0.26;
+          s.startY = 0.76;
+        } else if (s.type !== "bolt") {
           s.life = 0;
           s.age = -1;
         }
         if (s.type === "core" && this.buffs.ice) e.slow = 2;
         if (
-          (s.type === "core" && this.buffs.ricochet) ||
+          (s.type === "core" && this.buffs.ricochet && (!s.pierced || s.pierced.size === 2)) ||
           (s.type === "drone" && this.has("tesla"))
         ) {
           const t = this.aim(e, 3.5, "Próximo", e.id);
-          if (t) {
+          if (t && s.type === "core" && !s.pierced?.has(t.id)) {
+            if (!s.bounced) this.shoot(e, t, "core", s.power * 0.7, t.id, 0.76, true);
+          } else if (t && s.type === "drone") {
             this.hit(t, s.power * 0.7);
             this.fx("arc", e, colors.cyan, 1, 0.18, t);
           }
@@ -522,6 +592,9 @@ export class Battle {
     const core = i === -1,
       k = m.kind;
     const [, , , delay, range, energy] = modules[k];
+    m.mounted += STEP;
+    m.fired += STEP;
+    if (m.wait > STEP && m.wait <= STEP * 2 && delay > 0.6) this.sound(core ? "core" : k, "load");
     m.wait -= STEP;
     m.lock -= STEP;
     m.heat = Math.max(0, m.heat - STEP * 12 * (1 + 0.45 * (this.buffs.efficiency ?? 0)));
@@ -556,7 +629,8 @@ export class Battle {
       return;
     }
     const fee = core ? 3 : energy;
-    if (m.wait > 0 || this.energy < fee) return;
+    const physical = !core && ["cannon", "shell", "bolt", "frost"].includes(k);
+    if ((!physical && m.wait > 0) || this.energy < fee) return;
     if (k === "repair" && !core) {
       if (this.health < 100) {
         this.health = Math.min(100, this.health + 3 * m.level);
@@ -573,9 +647,22 @@ export class Battle {
       -1,
       !core && k === "laser" ? m.target : -1,
     );
-    if (!t) return;
+    if (!t) {
+      m.charge = 0;
+      return;
+    }
+    if (physical && m.target !== t.id) this.sound(k, "turn");
     m.target = t.id;
-    m.angle = Math.atan2(t.x - p.x, t.z - p.z);
+    if (physical) {
+      const ready = aimMount(m, p, t, STEP);
+      if (m.wait > 0.13) return;
+      if (!m.charge) this.sound(k, "wind");
+      m.charge += STEP;
+      if (!ready || m.charge < 0.1 || m.wait > 0 || m.mounted < 0.1) return;
+    } else m.angle = Math.atan2(t.x - p.x, t.z - p.z);
+    m.fired = 0;
+    m.charge = 0;
+    if (!core && !physical && k !== "drone") this.sound(k, "fire");
     m.wait = core ? 1 / this.rate : delay;
     this.energy -= fee;
     m.heat += core ? 5 : fee * 1.55;
@@ -591,15 +678,11 @@ export class Battle {
       return;
     }
     switch (k) {
-      case "frost":
-        this.grid.near(t, 2, (e) => {
-          e.slow = 3;
-          e.stun = 0.75;
-          this.hit(e, dmg * 0.65);
-        });
-        this.fx("ring", t, colors.ice, 2);
-        this.fx("beam", p, colors.ice, 1, 0.2, t);
+      case "frost": {
+        const tip = outlet(m, p);
+        this.shoot(tip, t, k, dmg * 0.65, t.id, tip.y);
         break;
+      }
       case "tesla": {
         const chain = [t];
         let from = p;
@@ -607,6 +690,7 @@ export class Battle {
           const enemy = chain[j];
           if (!enemy) break;
           this.fx("arc", from, colors.cyan, 1, 0.23, enemy);
+          enemy.shock = 0.28;
           this.hit(enemy, dmg);
           if (this.has("frost"))
             this.grid.near(enemy, 1.6, (e) => {
@@ -623,8 +707,9 @@ export class Battle {
       case "fire":
         this.grid.near(p, range, (e, d) => {
           if ((e.x - p.x) * Math.sin(m.angle) + (e.z - p.z) * Math.cos(m.angle) > d * 0.84) {
+            e.scorch = 0.55;
             this.hit(e, dmg * 0.27);
-            this.fx("beam", p, colors.amber, 1, 0.19, e);
+            this.fx("flame", outlet(m, p), colors.amber, 1, 0.19, e);
             this.fx("burst", e, colors.red, 0.45, 0.17);
           }
         });
@@ -634,7 +719,7 @@ export class Battle {
         this.hit(t, dmg);
         break;
       case "laser": {
-        this.fx("beam", p, colors.red, 1, 0.12, t);
+        this.fx("beam", outlet(m, p), colors.red, 1, 0.12, t);
         this.hit(t, dmg * 0.24);
         const other = this.has("frost") && this.aim(t, 3, "Próximo", t.id);
         if (other) {
@@ -643,13 +728,17 @@ export class Battle {
         }
         break;
       }
-      default:
-        this.shoot(p, t, k, dmg * (k === "shell" ? 3 : k === "cannon" ? 1.6 : 1), t.id);
+      default: {
+        const tip = physical ? outlet(m, p) : { ...p, y: 1.42 };
+        this.shoot(tip, t, k, dmg * (k === "shell" ? 3 : k === "cannon" ? 1.6 : 1), t.id, tip.y);
+      }
     }
   }
   private advance(e: Enemy) {
     if (e.hp <= 0) return;
     e.age += STEP;
+    e.scorch -= STEP;
+    e.shock -= STEP;
     e.hit -= STEP;
     e.slow -= STEP;
     e.stun -= STEP;
@@ -756,11 +845,12 @@ export class Battle {
         this.hit(e, this.damage * this.damageScale * 0.8),
       );
     }
+    this.projectiles();
+    if (this.over) return;
     this.operate(this.core, center, -1);
     this.sockets.forEach((m, i) => {
       if (m) this.operate(m, positions[i]!, i);
     });
-    this.projectiles();
     this.enemies.sweep((e) => e.hp > 0);
     this.draft();
   }
