@@ -1,34 +1,5 @@
-import { useEffect, useState, useRef, useReducer, type ReactNode } from "react";
-import {
-  Anvil,
-  Castle,
-  Shield,
-  Settings,
-  Pause,
-  Play,
-  Target,
-  Zap,
-  MapPin,
-  Trophy,
-  Skull,
-  Swords,
-  Crosshair,
-  Volume2,
-  VolumeX,
-  Plus,
-  Minus,
-  X,
-  Check,
-  ChevronsRight,
-  RotateCcw,
-  Orbit,
-  HeartPulse,
-  Flame,
-  Sparkles,
-  BookOpen,
-  Boxes,
-  ChevronRight,
-} from "lucide-react";
+import { useEffect, useState, useRef, useReducer } from "react";
+import { Painting } from "./Painting";
 import { Session, attach } from "./session";
 import {
   modules,
@@ -42,14 +13,13 @@ import {
 } from "../lib/tower-game";
 import type { Quality } from "./arena";
 const pad = (n: number) => String(n).padStart(2, "0");
-function Meter({ value, icon, kind }: { value: number; icon: ReactNode; kind: string }) {
+function Meter({ value, kind }: { value: number; kind: string }) {
   return (
     <div className={"meter " + kind}>
-      {icon}
       <div>
         <i style={{ width: value + "%" }} />
         <strong>
-          {Math.ceil(value)} <span>/ 100</span>
+          {kind === "health" ? "Vida" : "Energia"} {Math.ceil(value)} <span>/ 100</span>
         </strong>
       </div>
     </div>
@@ -59,11 +29,11 @@ function Resources({ b }: { b: Battle }) {
   return (
     <div className="resources">
       <span title="Créditos">
-        <i className="coin" />
+        <Painting name="gold" />
         {b.coins}
       </span>
       <span title="Liga arcana">
-        <i className="alloy" />
+        <Painting name="alloy" />
         {b.alloy}
       </span>
     </div>
@@ -74,33 +44,35 @@ function Dock({ s }: { s: Session }) {
   return (
     <nav aria-label="Comando">
       <button onClick={() => s.open("Forja")}>
-        <Anvil />
+        <Painting name="forge" />
         <span>Forja</span>
       </button>
       <button onClick={() => s.open("Módulos")}>
-        <Castle />
+        <Painting name="citadel" />
         <span>Módulos</span>
       </button>
       <button
-        className={"primary " + (s.started ? "pulse" : "")}
+        className={s.started ? "command pulse" : "command start"}
         disabled={!s.ready || (s.started && b.cooldown > 0)}
         onClick={() => s.action()}
       >
-        {!s.started ? <Swords /> : <Orbit />}
-        {!s.ready
-          ? "Carregando"
-          : !s.started
-            ? "Iniciar cerco"
-            : b.cooldown > 0
-              ? "Pulso · " + Math.ceil(b.cooldown) + "s"
-              : "Pulso arcano"}
+        <Painting name={s.started ? "pulse" : "siege"} />
+        <span>
+          {!s.ready
+            ? "Carregando"
+            : !s.started
+              ? "Iniciar cerco"
+              : b.cooldown > 0
+                ? "Pulso · " + Math.ceil(b.cooldown) + "s"
+                : "Pulso arcano"}
+        </span>
       </button>
       <button onClick={() => s.open("Energia")}>
-        <Zap />
+        <Painting name="electricity" />
         <span>Energia</span>
       </button>
       <button onClick={() => s.open("Mira")}>
-        <Crosshair />
+        <Painting name="sight" />
         <span>Mira</span>
       </button>
     </nav>
@@ -146,36 +118,43 @@ function Workshop({ s }: { s: Session }) {
             disabled={b.alloy < modules[current.kind][1]}
             onClick={() => build(current.kind)}
           >
-            <Plus /> Evoluir{" "}
+            <Painting name={current.kind} /> Evoluir{" "}
             <em>
-              <i className="alloy" />
+              <Painting name="alloy" />
               {modules[current.kind][1]}
             </em>
           </button>
           <button className="row" onClick={() => build(null)}>
-            <X />
             Desmontar
             <em>
-              <i className="alloy" />+{Math.floor((modules[current.kind][1] * current.level) / 2)}
+              <Painting name="alloy" />+{Math.floor((modules[current.kind][1] * current.level) / 2)}
             </em>
           </button>
         </>
       ) : (
         <>
-          <p>Use liga arcana para construir. Toque em + na arena para escolher a plataforma.</p>
+          <p>
+            Use liga arcana para construir. Toque nas bases iluminadas da arena para escolher a
+            plataforma.
+          </p>
           {(Object.keys(modules) as Mod[]).map((k) => {
             const [name, cost, desc, , , energy] = modules[k];
             return (
-              <button className="row" key={k} onClick={() => build(k)} disabled={b.alloy < cost}>
-                <Boxes />
+              <button
+                className="row module"
+                key={k}
+                onClick={() => build(k)}
+                disabled={b.alloy < cost}
+              >
+                <Painting name={k} />
                 <span>
                   <b>{name}</b>
                   <small>
-                    {desc} {energy > 0 ? "· " + energy + " EN" : ""}
+                    {desc} {energy > 0 ? energy + " EN" : ""}
                   </small>
                 </span>
                 <em>
-                  <i className="alloy" />
+                  <Painting name="alloy" />
                   {cost}
                 </em>
               </button>
@@ -227,7 +206,7 @@ function Panel({ s }: { s: Session }) {
         <h2>{title}</h2>
         {!level && !over && (
           <button aria-label="Fechar" className="close" onClick={close}>
-            <X />
+            Fechar
           </button>
         )}
         {shop && <Resources b={b} />}
@@ -239,7 +218,6 @@ function Panel({ s }: { s: Session }) {
                 sessão {pad(s.best)}
               </p>
               <button className="primary" onClick={() => s.action()}>
-                <RotateCcw />
                 Jogar novamente
               </button>
             </>
@@ -248,19 +226,18 @@ function Panel({ s }: { s: Session }) {
             b.choices.map((k) => (
               <button
                 key={k}
-                className={"row tier" + perks[k][2]}
+                className={"row perk tier" + perks[k][2]}
                 onClick={() => {
                   b.select(k);
                   change();
                 }}
               >
-                <Sparkles />
+                <Painting name={k} />
                 <span>
                   <small>{["", "Comum", "Avançada", "Especial"][perks[k][2]]}</small>
                   <b>{perks[k][0]}</b>
                   <small>{perks[k][1]}</small>
                 </span>
-                <ChevronRight />
               </button>
             ))}
           {panel === "Pausa" && (
@@ -270,10 +247,9 @@ function Panel({ s }: { s: Session }) {
                 {Math.floor(b.time / 60)}min {pad(Math.floor(b.time) % 60)}s
               </p>
               <button className="row" onClick={() => s.open("Guia")}>
-                <BookOpen /> Como jogar
+                Como jogar
               </button>
               <button className="primary" onClick={close}>
-                <Play />
                 Continuar
               </button>
             </>
@@ -313,13 +289,13 @@ function Panel({ s }: { s: Session }) {
               </p>
               {(
                 [
-                  ["damage", "Potência", "+10 de dano base", Flame],
-                  ["rate", "Cadência", "+0,30 disparos por segundo", ChevronsRight],
-                  ["repair", "Reparo", "Recupera até 30 de vida", HeartPulse],
+                  ["damage", "Potência", "+10 de dano base", "damage"],
+                  ["rate", "Cadência", "+0,30 disparos por segundo", "rate"],
+                  ["repair", "Reparo", "Recupera até 30 de vida", "restore"],
                 ] as const
-              ).map(([k, label, desc, Icon]) => (
+              ).map(([k, label, desc, painting]) => (
                 <button
-                  className="row"
+                  className="row module"
                   key={k}
                   disabled={b.coins < b.cost(k) || (k === "repair" && b.health >= 100)}
                   onClick={() => {
@@ -327,13 +303,13 @@ function Panel({ s }: { s: Session }) {
                     change();
                   }}
                 >
-                  <Icon />
+                  <Painting name={painting} />
                   <span>
                     <b>{label}</b>
                     <small>{desc}</small>
                   </span>
                   <em>
-                    <i className="coin" />
+                    <Painting name="gold" />
                     {b.cost(k)}
                   </em>
                 </button>
@@ -364,7 +340,9 @@ function Panel({ s }: { s: Session }) {
                     change();
                   }}
                 >
-                  <Zap />
+                  <Painting
+                    name={({ Ataque: "power", Defesa: "ward", Regeneração: "repair" } as const)[k]}
+                  />
                   <span>
                     <b>{k}</b>
                     <small>
@@ -377,7 +355,7 @@ function Panel({ s }: { s: Session }) {
                       }
                     </small>
                   </span>
-                  {b.mode === k && <Check />}
+                  {b.mode === k && <em>Ativo</em>}
                 </button>
               ))}
               <p>
@@ -409,7 +387,9 @@ function Panel({ s }: { s: Session }) {
                     change();
                   }}
                 >
-                  <Target />
+                  <Painting
+                    name={({ Próximo: "sight", Forte: "cannon", Distante: "shell" } as const)[k]}
+                  />
                   <span>
                     <b>{k}</b>
                     <small>
@@ -422,7 +402,7 @@ function Panel({ s }: { s: Session }) {
                       }
                     </small>
                   </span>
-                  {b.priority === k && <Check />}
+                  {b.priority === k && <em>Ativo</em>}
                 </button>
               ))}
             </>
@@ -430,7 +410,7 @@ function Panel({ s }: { s: Session }) {
           {panel === "Opções" && (
             <>
               <button className="row" onClick={() => s.open("Guia")}>
-                <BookOpen /> Como jogar <ChevronRight />
+                Como jogar
               </button>
               <button
                 className="row"
@@ -439,7 +419,7 @@ function Panel({ s }: { s: Session }) {
                   change();
                 }}
               >
-                {s.sound ? <Volume2 /> : <VolumeX />} Som {s.sound ? "ligado" : "desligado"}
+                Som {s.sound ? "ligado" : "desligado"}
               </button>
               <p>
                 {s.flat ? "Modo compatível 2D" : "Qualidade gráfica"} · {s.fps || "–"} FPS
@@ -485,24 +465,19 @@ export function Siege() {
       <header>
         <div className="vitals">
           <div className="badge">
-            <img src="/favicon.svg" alt="" />
+            <Painting name="citadel" />
             <span>NV. {b.level}</span>
           </div>
           <div className="bars">
             <h1>{stages[b.stage]}</h1>
-            <Meter icon={<Shield />} kind="health" value={b.health} />
-            <Meter icon={<Zap />} kind="energy" value={b.energy} />
+            <Meter kind="health" value={b.health} />
+            <Meter kind="energy" value={b.energy} />
             <div className="xp">
               <i style={{ width: (100 * b.xp) / levelCost(b.level) + "%" }} />
             </div>
           </div>
         </div>
         <div className="wave">
-          <div className="ornament">
-            <i />
-            <Swords />
-            <i />
-          </div>
           <strong>
             Horda <b>{pad(b.wave)}</b>
           </strong>
@@ -515,20 +490,19 @@ export function Siege() {
         <div className="right">
           <Resources b={b} />
           <button className="square" aria-label="Opções" onClick={() => s.open("Opções")}>
-            <Settings />
+            Opções
           </button>
           <button
             className="square"
             aria-label={s.started ? "Pausar" : "Como jogar"}
             onClick={() => s.pause()}
           >
-            {s.started ? <Pause fill="currentColor" /> : <BookOpen />}
+            {s.started ? "Pausar" : "Guia"}
           </button>
         </div>
       </header>
       {(blocked > 0 || b.energy < 7) && (
         <button className="warning" onClick={() => s.open("Energia")}>
-          <Zap />
           {b.energy < 7
             ? "Energia baixa"
             : blocked === 1
@@ -550,7 +524,7 @@ export function Siege() {
       {b.breakClock > 0 && <div className="next">Horda vencida · +25 créditos · +5 liga</div>}
       <aside>
         <button aria-label="Aumentar zoom" onClick={() => s.zoom(1.13)}>
-          <Plus />
+          Mais
         </button>
         <button
           aria-label="Centralizar"
@@ -558,22 +532,20 @@ export function Siege() {
             s.view = { x: 0, z: 0, zoom: 1 };
           }}
         >
-          <Crosshair />
+          Centro
         </button>
         <button aria-label="Diminuir zoom" onClick={() => s.zoom(0.885)}>
-          <Minus />
+          Menos
         </button>
       </aside>
       <footer>
         <div className="zone">
           <div>
-            <MapPin />
+            <Painting name="valley" />
             Vale das Ruínas
           </div>
           <span>
-            <Skull />
-            {b.kills} {b.kills === 1 ? "abate" : "abates"} <Trophy />
-            {pad(s.best)}
+            {b.kills} {b.kills === 1 ? "abate" : "abates"} · Recorde {pad(s.best)}
           </span>
         </div>
         <Dock s={s} />
@@ -587,7 +559,7 @@ export function Siege() {
               update();
             }}
           >
-            {s.sound ? <Volume2 /> : <VolumeX />}
+            {s.sound ? "Som ligado" : "Sem som"}
           </button>
           <button
             className="square"
@@ -597,7 +569,6 @@ export function Siege() {
               update();
             }}
           >
-            <ChevronsRight />
             {s.speed}×
           </button>
         </div>
