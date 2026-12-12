@@ -1,0 +1,798 @@
+import * as T from "three";
+import { polar, positions, colors, type Mod, type Battle, type Enemy } from "../lib/tower-game";
+
+export function randomSource(seed: number) {
+  return () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+function haloTexture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const ctx = c.getContext("2d")!,
+    g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (const [t, v] of [
+    [0, 1],
+    [0.18, 0.56],
+    [0.42, 0.21],
+    [0.7, 0.055],
+    [1, 0],
+  ] as const)
+    g.addColorStop(t, "rgba(255,255,255," + v + ")");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  return new T.CanvasTexture(c);
+}
+const geo = () => ({
+  box: new T.BoxGeometry(),
+  stone: new T.DodecahedronGeometry(1),
+  rock: new T.IcosahedronGeometry(1),
+  gem: new T.OctahedronGeometry(1),
+  cone: new T.ConeGeometry(1, 1, 7),
+  pillar: new T.CylinderGeometry(1, 1, 1, 10),
+  taper: new T.CylinderGeometry(0.73, 1, 1, 10),
+  ring: new T.TorusGeometry(1, 0.019, 5, 48),
+  plane: new T.PlaneGeometry(),
+});
+type Shape = keyof ReturnType<typeof geo>;
+type Finish = "matte" | "lit" | "glow" | "shade";
+const capacities = {
+  box: 4600,
+  stone: 2200,
+  rock: 3500,
+  gem: 3200,
+  cone: 5000,
+  pillar: 700,
+  taper: 1300,
+  ring: 140,
+  plane: 1600,
+};
+// Static scenery and moving parts use separate batches. No scene graph per creature.
+export class Batch {
+  shapes = geo();
+  batches = new Map<string, T.InstancedMesh>();
+  private dummy = new T.Object3D();
+  private color = new T.Color();
+  private texture = haloTexture();
+  private materials = {
+    matte: new T.MeshStandardMaterial({ flatShading: true, roughness: 0.86 }),
+    lit: new T.MeshBasicMaterial(),
+    glow: new T.MeshBasicMaterial({
+      map: this.texture,
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    }),
+    shade: new T.MeshBasicMaterial({
+      map: this.texture,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.95,
+    }),
+  };
+  constructor(
+    private scene: T.Scene,
+    private fixed = false,
+  ) {}
+  put(
+    s: Shape,
+    c: number,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h = w,
+    d = w,
+    ry = 0,
+    rx = 0,
+    rz = 0,
+    f: Finish = "matte",
+  ) {
+    const key = s + f;
+    let mesh = this.batches.get(key);
+    if (!mesh) {
+      mesh = new T.InstancedMesh(this.shapes[s], this.materials[f], capacities[s]);
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      mesh.castShadow = f === "matte" && s !== "rock";
+      mesh.receiveShadow = f === "matte";
+      if (!this.fixed) mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      if (f === "glow") mesh.renderOrder = 2;
+      this.batches.set(key, mesh);
+      this.scene.add(mesh);
+    }
+    if (mesh.count >= mesh.instanceMatrix.count) return;
+    this.dummy.position.set(x, y, z);
+    this.dummy.rotation.set(rx, ry, rz, "YXZ");
+    this.dummy.scale.set(w, h, d);
+    this.dummy.updateMatrix();
+    mesh.setMatrixAt(mesh.count, this.dummy.matrix);
+    mesh.setColorAt(mesh.count++, this.color.setHex(c));
+  }
+  glow(x: number, y: number, z: number, c: number, size: number) {
+    this.put("plane", c, x, y, z, size, size, 1, 0, -0.88, 0, "glow");
+  }
+  shadow(x: number, z: number, size: number, y = 0.042) {
+    this.put("plane", 0x000718, x, y, z, size, size * 0.83, 1, 0, -Math.PI / 2, 0, "shade");
+  }
+  reset() {
+    for (const m of this.batches.values()) m.count = 0;
+  }
+  flush() {
+    for (const m of this.batches.values())
+      for (const a of [m.instanceMatrix, m.instanceColor])
+        if (a) {
+          a.clearUpdateRanges();
+          a.addUpdateRange(0, m.count * a.itemSize);
+          a.needsUpdate = true;
+        }
+  }
+  dispose() {
+    for (const m of this.batches.values()) m.dispose();
+    for (const g of Object.values(this.shapes)) g.dispose();
+    for (const m of Object.values(this.materials)) m.dispose();
+    this.texture.dispose();
+  }
+}
+const gold = 0xe6a14b,
+  brass = 0x97603a,
+  steel = 0x465674,
+  slate = 0x25324d,
+  stone = 0x8590a5,
+  light = 0xb6c4cf,
+  cyan = 0x50ffff;
+const tau = Math.PI * 2;
+// Ground detail is painted once in arena coordinates, independent of camera resolution.
+export function ground(scene: T.Scene) {
+  const rnd = randomSource(23),
+    canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 2048;
+  const ctx = canvas.getContext("2d")!;
+  ctx.scale(2048 / 48, 2048 / 48);
+  ctx.translate(24, 24);
+  ctx.fillStyle = "#315252";
+  ctx.fillRect(-24, -24, 48, 48);
+  function spot(x: number, z: number, r: number, col: string) {
+    const gradient = ctx.createRadialGradient(x, z, 0, x, z, r);
+    gradient.addColorStop(0, col);
+    gradient.addColorStop(1, "transparent");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(x - r, z - r, 2 * r, 2 * r);
+  }
+  for (let i = 0; i < 1500; i++)
+    spot(
+      rnd() * 46 - 23,
+      rnd() * 42 - 21,
+      rnd() * 2.9 + 0.3,
+      ["#66955988", "#46797288", "#142c47b0", "#75804170", "#27564299"][i % 5]!,
+    );
+  for (let i = 0; i < 8; i++) {
+    ctx.save();
+    ctx.rotate((i * Math.PI) / 4);
+    for (let j = 0; j < 16; j++) spot(0, 3 + j * 0.7, 1.6, "#82726494");
+    for (let j = 0; j < 16; j++)
+      for (let k = -1; k < 2; k++) {
+        if (rnd() < 0.18) continue;
+        ctx.save();
+        ctx.translate(k * 0.66 + rnd() * 0.09, 3.35 + j * 0.72 + (k === 0 ? 0.24 : 0));
+        ctx.rotate((rnd() - 0.5) * 0.32);
+        const w = 0.22 + rnd() * 0.09,
+          h = 0.21 + rnd() * 0.13;
+        ctx.beginPath();
+        ctx.moveTo(-w + 0.08, -h);
+        ctx.lineTo(w - 0.09, -h);
+        ctx.lineTo(w, -h + 0.1);
+        ctx.lineTo(w, h - 0.06);
+        ctx.lineTo(w - 0.08, h);
+        ctx.lineTo(-w, h - 0.03);
+        ctx.lineTo(-w - 0.02, -h + 0.1);
+        ctx.closePath();
+        ctx.lineWidth = 0.065;
+        ctx.strokeStyle = "#232d39aa";
+        ctx.stroke();
+        ctx.fillStyle = ["#80807a", "#777979", "#79796e", "#89887f", "#6d7275"][
+          Math.floor(rnd() * 5)
+        ]!;
+        ctx.fill();
+        ctx.fillStyle = "#d8cfae70";
+        ctx.fillRect(-w + 0.08, -h, w * 1.4, 0.045);
+        ctx.restore();
+      }
+    ctx.restore();
+  }
+  for (let i = 0; i < 72000; i++) {
+    const x = rnd() * 40 - 20,
+      z = rnd() * 32 - 16;
+    ctx.fillStyle = ["#101b2d24", "#efe9911c", "#193f3938", "#2439492b", "#9ac49b23"][i % 5]!;
+    ctx.beginPath();
+    ctx.moveTo(x, z);
+    ctx.lineTo(x + rnd() * 0.25, z - 0.025);
+    ctx.lineTo(x + 0.05, z - rnd() * 0.19);
+    ctx.fill();
+  }
+  for (let i = 0; i < 8; i++) {
+    const { x, z } = polar(((i + 0.5) * Math.PI) / 4, 10.8);
+    spot(x, z, 3, "#071727ef");
+  }
+  spot(0, 0, 4, "#051127");
+  const tex = new T.CanvasTexture(canvas);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const geo = new T.PlaneGeometry(48, 48, 96, 96);
+  geo.rotateX(-Math.PI / 2);
+  const a = geo.attributes["position"]!;
+  for (let i = 0; i < a.count; i++) {
+    const r = Math.hypot(a.getX(i), a.getZ(i));
+    a.setY(i, rnd() * 0.035 + Math.max(0, r - 12) * (0.09 + 0.5 * rnd()));
+  }
+  geo.computeVertexNormals();
+  const m = new T.Mesh(geo, new T.MeshStandardMaterial({ map: tex, flatShading: true }));
+  m.receiveShadow = true;
+  scene.add(m);
+  return () => {
+    tex.dispose();
+    geo.dispose();
+    m.material.dispose();
+  };
+}
+export function landscape(b: Batch) {
+  const rnd = randomSource(781);
+  const put = b.put.bind(b);
+  const flames: { x: number; y: number; z: number }[] = [];
+  function torch(x: number, z: number, y: number) {
+    put("pillar", slate, x, y - 0.41, z, 0.135, 0.8, 0.135);
+    put("taper", brass, x, y - 0.11, z, 0.26, 0.21, 0.26, 0, Math.PI);
+    put("pillar", gold, x, y, z, 0.26, 0.08, 0.26);
+    b.glow(x, y + 0.28, z, 0xff6b15, 2.4);
+    put("plane", 0xff8b29, x, 0.06, z, 3.3, 3.3, 1, 0, -Math.PI / 2, 0, "glow");
+    flames.push({ x, y, z });
+  }
+  function tree(x: number, z: number, s: number) {
+    const tone = rnd(),
+      a = rnd() * tau;
+    const palette =
+      tone < 0.3
+        ? [0x143443, 0x195351, 0x2a6b5c, 0x437b62]
+        : tone < 0.8
+          ? [0x152e42, 0x1b4350, 0x215e60, 0x3c7671]
+          : [0x212c48, 0x303d58, 0x455877, 0x58748a];
+    b.shadow(x, z, 3 * s);
+    put("pillar", 0x422f35, x, 0.5 * s, z, 0.135 * s, s, 0.135 * s);
+    for (let i = 0; i < 4; i++) {
+      const r = s * (0.89 - i * 0.145);
+      put("cone", palette[i]!, x, s * (1.12 + i * 0.54), z, r, s * (1.42 - i * 0.05), r, a + i);
+      if (i < 3)
+        for (let j = 0; j < 3; j++) {
+          const p = polar((j * tau) / 3 + a + i, r * 0.65);
+          put(
+            "cone",
+            palette[i]!,
+            x + p.x,
+            s * (0.88 + i * 0.54),
+            z + p.z,
+            r * 0.41,
+            s * 0.83,
+            r * 0.41,
+            a + j,
+            -p.z * 0.38,
+            p.x * 0.38,
+          );
+        }
+    }
+  }
+  for (let i = 0; i < 620; i++) {
+    const a = rnd() * tau,
+      r = 12.7 + rnd() * 10.4;
+    const { x, z } = polar(a, r);
+    if (Math.abs(z) > 17) continue;
+    const s = 0.5 + rnd() * 1.3;
+    if (i % 3 === 0) tree(x, z, s);
+    else
+      put(
+        "rock",
+        [0x263752, 0x465575, 0x34455f, 0x222f41][i % 4]!,
+        x,
+        0.12,
+        z,
+        s,
+        s * (r - 11) * 0.3,
+        s,
+        a,
+      );
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = ((i + 0.5) * tau) / 8,
+      { x, z } = polar(a, 11.75);
+    for (let j = 0; j < 17; j++) {
+      const u = x + rnd() * 3 - 1.5,
+        v = z + rnd() * 3 - 1.5,
+        s = 0.3 + rnd() * 0.9;
+      b.shadow(u, v, s * 3);
+      put("rock", j % 2 ? 0x3f5265 : 0x4f5d6b, u, 0.32, v, s, s * 0.81, s, a + j);
+      if (j % 2) put("stone", 0x436346, u, s * 0.65, v, s * 0.88, s * 0.33, s * 0.9, a + j);
+    }
+    for (let j = -1; j < 2; j++)
+      tree(x + j * 1.6 * Math.cos(a), z - j * 1.6 * Math.sin(a), 0.9 + rnd() * 0.68);
+    const p = polar(a, 9.7);
+    for (let j = -1; j < 2; j++) {
+      const u = p.x + j * 0.85 * Math.cos(a),
+        v = p.z - j * 0.85 * Math.sin(a);
+      const n = 1 + Math.floor(rnd() * 3);
+      put("box", slate, u, 0.18, v, 0.94, 0.36, 0.96, a);
+      for (let k = 0; k < n; k++)
+        put(
+          "box",
+          k % 2 ? 0x657486 : 0x556078,
+          u,
+          0.58 + 0.43 * k,
+          v,
+          0.78,
+          0.41,
+          0.79,
+          a + 0.08 * rnd(),
+        );
+      put("box", 0x89929a, u, 0.44 + 0.43 * n, v, 0.9, 0.16, 0.95, a);
+      if (j === 0) torch(u, v, 0.9 + 0.43 * n);
+    }
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = (i * tau) / 8,
+      p = polar(a, 12);
+    for (const side of [-1, 1]) {
+      const x = p.x + Math.cos(a) * side * 1.6,
+        z = p.z - Math.sin(a) * side * 1.6;
+      const h = side === 1 || i % 2 === 0 ? 3.1 : 1.4;
+      b.shadow(x, z, 3);
+      for (const [y, w, t, c] of [
+        [0.24, 1.3, 0.48, slate],
+        [0.59, 1.12, 0.22, stone],
+        [h / 2, 0.85, h, 0x687387],
+        [h - 0.4, 1, 0.16, brass],
+        [h, 1.18, 0.38, stone],
+        [h + 0.28, 1, 0.22, slate],
+      ] as const)
+        put("box", c, x, y, z, w, t, w, a);
+      if (h > 3) put("gem", 0x4c8098, x, h + 0.65, z, 0.31, 0.68, 0.31, a);
+      if (i % 2 === 0)
+        for (let k = 1; k <= 4; k++) {
+          const t = (k * Math.PI) / 9,
+            dx = side * 1.6 * Math.cos(t);
+          put(
+            "box",
+            k === 4 ? brass : stone,
+            p.x + Math.cos(a) * dx,
+            2.96 + Math.sin(t) * 1.6,
+            p.z - Math.sin(a) * dx,
+            0.68,
+            0.54,
+            0.77,
+            a,
+            0,
+            side * t,
+          );
+        }
+    }
+  }
+  for (let i = 0; i < 1240; i++) {
+    const a = rnd() * tau,
+      r = 3.4 + rnd() * 10.6;
+    if (Math.abs(Math.sin(a * 4)) * r < 4.1 && rnd() > 0.08) continue;
+    const { x, z } = polar(a, r),
+      s = 0.045 + rnd() ** 3 * 0.24;
+    if (i % 4 === 0) {
+      put("rock", i % 8 ? 0x939086 : 0x546272, x, 0.045, z, s, s * 0.58, s * 0.86, a);
+    } else if (i % 9 === 0) {
+      put("stone", i % 2 ? 0x51744c : 0x256257, x, 0.09, z, s * 2, s * 1.4, s * 2, a);
+      if (i % 3 === 0)
+        for (let j = 0; j < 3; j++)
+          put(
+            "gem",
+            i % 2 ? 0xe1b056 : 0x9e9acd,
+            x + rnd() * 0.25,
+            0.12 + s,
+            z + rnd() * 0.25,
+            0.055,
+            0.086,
+            0.055,
+          );
+    } else {
+      for (let j = -1; j < 2; j++)
+        put(
+          "cone",
+          [0x67944d, 0x347755, 0x81a45b, 0x416b54][i % 4]!,
+          x + j * 0.06,
+          s * 0.58,
+          z,
+          s * 0.3,
+          s * 1.37,
+          s * 0.26,
+          a,
+          0,
+          j * 0.48,
+        );
+    }
+  }
+  // Carved foundation, socket plinths and concentric brass inlay
+  b.shadow(0, 0, 9);
+  put("pillar", slate, 0, 0.075, 0, 3.02, 0.14, 3.02, 0);
+  for (let i = 0; i < 40; i++) {
+    const a = (tau * i) / 40,
+      p = polar(a, 2.85);
+    put("box", i % 2 ? 0x737d89 : 0x606c82, p.x, 0.14, p.z, 0.433, 0.2, 0.61, a);
+    const q = polar(a, 2.17);
+    put("box", i % 5 ? brass : gold, q.x, 0.18, q.z, 0.048, 0.045, i % 5 ? 0.15 : 0.33, a);
+  }
+  for (const r of [1.81, 2.38, 2.63, 3.09])
+    put(
+      "ring",
+      r === 1.81 ? cyan : gold,
+      0,
+      0.23,
+      0,
+      r,
+      r,
+      0.9,
+      0,
+      Math.PI / 2,
+      0,
+      r === 1.81 ? "lit" : "matte",
+    );
+  for (const { x, z } of positions) {
+    put("pillar", brass, x, 0.26, z, 0.58, 0.18, 0.58);
+    put("pillar", slate, x, 0.37, z, 0.49, 0.1, 0.49);
+    for (let i = 0; i < 2; i++) put("box", gold, x, 0.43, z, 0.48, 0.02, 0.08, (i * Math.PI) / 2);
+  }
+  for (const i of [-1, 1])
+    for (const j of [-1, 1]) {
+      const x = i * 1.97,
+        z = j * 1.97;
+      // Accent lights on the outside of the platform.
+      torch(x * 1.22, z * 1.22, 0.84);
+    }
+  b.flush();
+  return flames;
+}
+export function citadel(b: Batch, g: Battle, t: number) {
+  const put = b.put.bind(b),
+    stage = g.stage;
+  const top = 3.35 + stage * 0.135;
+  b.shadow(0, 0, 5, 0.28);
+  for (const [y, r, h, c] of [
+    [0.32, 1.66, 0.31, slate],
+    [0.53, 1.54, 0.18, light],
+    [0.71, 1.38, 0.25, steel],
+    [0.86, 1.34, 0.115, gold],
+    [top - 0.52, 1.19, 0.16, brass],
+    [top - 0.38, 1.31, 0.18, steel],
+    [top - 0.21, 1.36, 0.14, gold],
+    [top - 0.1, 1.28, 0.13, slate],
+    [top, 0.77, 0.22, brass],
+    [top + 0.15, 0.66, 0.15, steel],
+  ] as const)
+    put("pillar", c, 0, y, 0, r, h, r);
+  put("taper", 0x75869d, 0, (top + 0.35) / 2, 0, 1.22, top - 1, 1.22);
+  for (let i = 0; i < 10; i++) {
+    const a = (i * tau) / 10,
+      p = polar(a, 1.13),
+      q = polar(a, 1.23),
+      w = polar(a + 0.314, 1.08);
+    put("box", i % 2 ? steel : light, p.x, (top + 0.35) / 2, p.z, 0.27, top - 0.88, 0.32, a, -0.09);
+    put("box", gold, q.x, 1.12, q.z, 0.32, 0.16, 0.31, a);
+    put("box", slate, w.x, 1.93, w.z, 0.31, 1.25, 0.15, a);
+    put("box", cyan, w.x * 1.08, 1.97, w.z * 1.08, 0.085, 0.84, 0.06, a, 0, 0, "lit");
+    put("box", stone, p.x, top + 0.085, p.z, 0.49, 0.5, 0.41, a);
+    put("box", gold, p.x, top + 0.36, p.z, 0.52, 0.1, 0.45, a);
+    if (i % 2 === 0) {
+      const h = 0.7 + 0.08 * stage;
+      put("cone", 0x1a5275, p.x, top + 0.4 + h / 2, p.z, 0.34, h, 0.34, a);
+      put("gem", gold, p.x, top + 0.42 + h, p.z, 0.09, 0.21, 0.09);
+    }
+  }
+  for (let j = 0; j < 4; j++) {
+    const a = (j * tau) / 4 + 0.785,
+      p = polar(a, 1.44),
+      h = 1.65 + stage * 0.2;
+    put("taper", steel, p.x, h / 2 + 0.34, p.z, 0.4, h, 0.4, a);
+    put("pillar", light, p.x, h + 0.34, p.z, 0.39, 0.21, 0.39, a);
+    put("pillar", gold, p.x, h + 0.49, p.z, 0.42, 0.1, 0.42, a);
+    put("cone", 0x22618b, p.x, h + 0.92, p.z, 0.53, 0.78, 0.53, a);
+    put("gem", gold, p.x, h + 1.34, p.z, 0.11, 0.23, 0.11);
+  }
+  const y = top + 1.11 + Math.sin(t * 2.3) * 0.095;
+  put("gem", 0x02b7ff, 0, y, 0, 0.53, 1.08, 0.53, t);
+  put("gem", 0x66ffff, 0, y, 0.012, 0.43, 1.15, 0.43, t + 0.8, 0, 0, "lit");
+  put("gem", 0xeaffff, 0, y, 0.038, 0.24, 0.91, 0.24, t + 0.5, 0, 0, "lit");
+  for (let i = 0; i < 2; i++)
+    put(
+      "ring",
+      i ? gold : cyan,
+      0,
+      y - 0.21 + i * 0.31,
+      0,
+      0.84,
+      0.84,
+      1,
+      t + i * 3.14,
+      1.16,
+      0,
+      i ? "matte" : "lit",
+    );
+  b.glow(0, y + 0.16, 0.23, 0x00dfff, 3.6);
+  if (stage >= 2)
+    for (let j = 0; j < stage; j++) {
+      const p = polar(t * 0.32 + (j * tau) / stage, 1.64);
+      put("gem", cyan, p.x, top + 0.8, p.z, 0.095, 0.24, 0.095, t, 0, 0, "lit");
+    }
+  if (g.shield > 0)
+    for (let i = 0; i < 3; i++)
+      put("ring", 0x5fe6ff, 0, 1.05 + i * 0.48, 0, 2.12, 2.12, 0.8, t, 1.54, 0, "lit");
+  if (g.buffs.orbit) {
+    const p = polar(g.time * 2, 3.2);
+    put("gem", gold, p.x, 0.93, p.z, 0.16, 0.23, 0.79, g.time * 2 + Math.PI / 2);
+    b.glow(p.x, 1, p.z, colors.amber, 1.45);
+  }
+  g.sockets.forEach((m, i) => {
+    if (!m) return;
+    const { x, z } = positions[i]!,
+      h = 1.2 + Math.min(1, m.level * 0.1);
+    const palette: Record<Mod, number> = {
+      cannon: gold,
+      bolt: light,
+      shell: 0xff743e,
+      tesla: cyan,
+      drone: cyan,
+      laser: colors.red,
+      fire: colors.amber,
+      frost: colors.ice,
+      gravity: colors.violet,
+      gate: colors.violet,
+      repair: colors.green,
+      reactor: cyan,
+      ward: colors.ice,
+    };
+    const k = m.kind,
+      c = m.lock > 0 ? 0x66443d : palette[k];
+    put("taper", steel, x, 0.74, z, 0.49, 0.64, 0.49);
+    put("pillar", gold, x, 1.06, z, 0.43, 0.13, 0.43);
+    const p = polar(m.angle, 0.38);
+    if (["cannon", "shell", "bolt", "laser", "fire"].includes(k)) {
+      put("box", slate, x, h, z, 0.68, 0.5, 0.76, m.angle);
+      put(
+        "pillar",
+        c,
+        x + p.x,
+        h + 0.1,
+        z + p.z,
+        k === "bolt" ? 0.08 : 0.19,
+        1,
+        0.18,
+        m.angle,
+        1.38,
+      );
+      if (k === "bolt") put("box", brass, x + p.x, h + 0.09, z + p.z, 1.25, 0.13, 0.16, m.angle);
+    } else if (k === "gate" || k === "gravity" || k === "ward") {
+      put("ring", c, x, h + 0.22, z, 0.46, 0.46, 5, m.angle, t * 0.45, 0, "lit");
+      put("gem", c, x, h + 0.22, z, 0.23, 0.4, 0.24, t);
+    } else {
+      put("gem", c, x, h + 0.37, z, 0.33, 0.62, 0.33, t, 0, 0, "lit");
+      for (let j = 0; j < (k === "tesla" ? 4 : 2); j++)
+        put("pillar", brass, x, h + j * 0.17, z, 0.38, 0.09, 0.38);
+    }
+    b.glow(x, h + 0.4, z, c, 1.4);
+    if (k === "drone" || m.guardian > 0) {
+      const p = m.unit;
+      put("rock", steel, p.x, 1.42, p.z, 0.41, 0.33, 0.38);
+      put("box", gold, p.x, 1.57, p.z, 1.38, 0.09, 0.19, t * 6);
+      b.glow(p.x, 1.47, p.z, c, 1.3);
+    }
+  });
+}
+export function creature(b: Batch, e: Enemy, time: number) {
+  const { size: s, kind: k } = e;
+  const distance = Math.hypot(e.x, e.z) || 1;
+  const lunge =
+    e.state === "windup"
+      ? -0.2 * (1 - e.attack / 0.35)
+      : e.state === "attack"
+        ? 0.22 * Math.max(0, 1 - ((k === "archer" || k === "summoner" ? 2 : 1.4) - e.attack) * 4)
+        : 0;
+  const x = e.x * (1 - lunge / distance),
+    z = e.z * (1 - lunge / distance);
+  if (e.state === "windup") b.glow(x, 0.94 * s, z, colors.red, 1.4 * s);
+  if (e.cast < 0.6 && ["jammer", "healer", "summoner", "boss", "titan"].includes(k))
+    b.put(
+      "ring",
+      k === "healer" ? colors.green : colors.violet,
+      x,
+      0.34,
+      z,
+      s,
+      s,
+      2,
+      time,
+      Math.PI / 2,
+      0,
+      "lit",
+    );
+  b.shadow(x, z, 2.1 * s, 0.29);
+  if (e.hidden) {
+    b.put("rock", 0x695541, x, 0.18, z, 0.43, 0.24, 0.38, time);
+    return;
+  }
+  const a = Math.atan2(-x, -z),
+    walk = e.state !== "march" ? 0 : Math.sin(time * 8 + e.id * 3);
+  const y = (k === "wing" ? 1.12 + 0.14 * walk : 0.085 + Math.abs(walk) * 0.065) * s;
+  const hide =
+    e.hit > 0
+      ? 0xffddb8
+      : e.stun > 0
+        ? 0x6edbff
+        : k === "healer"
+          ? 0x408e74
+          : k === "archer" || k === "summoner"
+            ? 0x7834a0
+            : 0x9b233e;
+  const armor = 0x342538,
+    red = 0xea4832,
+    bone = 0xffcd88;
+  function part(
+    shape: Shape,
+    c: number,
+    u: number,
+    v: number,
+    w: number,
+    l: number,
+    h: number,
+    d: number,
+    rx = 0,
+    rz = 0,
+    lit = false,
+  ) {
+    b.put(
+      shape,
+      c,
+      x + (Math.cos(a) * u + Math.sin(a) * w) * s,
+      y + v * s,
+      z + (-Math.sin(a) * u + Math.cos(a) * w) * s,
+      l * s,
+      h * s,
+      d * s,
+      a,
+      rx,
+      rz,
+      lit ? "lit" : "matte",
+    );
+  }
+  part("stone", armor, 0, 0.43, -0.09, 0.39, 0.4, 0.53);
+  part("rock", hide, 0, 0.68, 0.19, 0.39, 0.35, 0.38);
+  part("rock", armor, 0, 0.56, 0.43, 0.31, 0.22, 0.22);
+  part("gem", red, 0, 0.94, 0.16, 0.14, 0.22, 0.18);
+  for (const side of [-1, 1]) {
+    const q = walk * side;
+    part("rock", hide, side * 0.38, 0.42, 0.11 + q * 0.13, 0.175, 0.32, 0.2, -q * 0.45);
+    part("rock", armor, side * 0.38, 0.16, 0.22 + q * 0.14, 0.16, 0.16, 0.21);
+    part("rock", hide, side * 0.24, 0.19, -0.31 - q * 0.13, 0.15, 0.21, 0.24, q * 0.5);
+    part("cone", bone, side * 0.32, 0.93, 0.13, 0.115, 0.58, 0.13, -0.62, -side * 0.6);
+    part("gem", 0xffdc3a, side * 0.145, 0.74, 0.505, 0.108, 0.069, 0.078, 0, side * 0.31, true);
+    part("cone", bone, side * 0.19, 0.49, 0.585, 0.046, 0.17, 0.052, Math.PI);
+    if (s > 1.2 || k === "jammer") {
+      part("rock", s > 1.5 ? gold : steel, side * 0.43, 0.71, -0.09, 0.26, 0.23, 0.32);
+      part("cone", bone, side * 0.46, 0.95, -0.13, 0.1, 0.37, 0.1, -0.5, -side * 0.43);
+    }
+    if (k === "wing")
+      part("gem", hide, side * 0.78, 0.66, -0.15, 0.64, 0.095, 0.47, 0, side * walk * 0.82);
+  }
+  for (let j = 0; j < 3; j++)
+    part("cone", red, 0, 0.84 - j * 0.085, -0.12 - j * 0.2, 0.115, 0.37, 0.12, -0.79);
+  if (["archer", "healer", "summoner", "jammer"].includes(k)) {
+    part("pillar", brass, 0.52, 0.69, 0.29, 0.048, 1.34, 0.05);
+    part(
+      "gem",
+      k === "healer" ? colors.green : colors.violet,
+      0.52,
+      1.37,
+      0.29,
+      0.15,
+      0.24,
+      0.15,
+      0,
+      0,
+      true,
+    );
+  }
+  b.glow(x + 0.41 * Math.sin(a) * s, y + 0.76 * s, z + 0.41 * Math.cos(a) * s, 0xff3810, 0.83 * s);
+  if (e.hp < e.max || s >= 1.7) {
+    const v = y + s * 1.42,
+      l = 1.03 * s,
+      r = e.hp / e.max;
+    b.put("box", 0x261f2b, x, v, z, l + 0.055, 0.13, 0.045, 0, -0.88, 0, "lit");
+    b.put(
+      "box",
+      0xfd6154,
+      x - (l * (1 - r)) / 2,
+      v + 0.023,
+      z + 0.018,
+      l * r,
+      0.068,
+      0.045,
+      0,
+      -0.88,
+      0,
+      "lit",
+    );
+  }
+}
+export function effects(b: Batch, g: Battle) {
+  for (const s of g.shots.active) {
+    const a = Math.atan2(s.vx, s.vz),
+      t = s.age / (s.age + s.life),
+      y =
+        s.type === "enemy"
+          ? 0.9
+          : s.type === "shell"
+            ? 1 + Math.sin(t * Math.PI) * 4
+            : (s.type === "core" ? 4.45 + g.stage * 0.135 : 1.55) * (1 - t) + 0.63 * t;
+    b.put("gem", 0xffffff, s.x, y, s.z, 0.112, 0.11, 0.34, a, 0, 0, "lit");
+    for (let j = 0; j < 4; j++)
+      b.glow(s.x - s.vx * j * 0.009, y + j * 0.04, s.z - s.vz * j * 0.009, s.tint, 1.1 - j * 0.15);
+  }
+  for (const f of g.effects.active) {
+    const r = f.radius,
+      t = 1 - f.life / f.duration;
+    if (f.type === "ring" || f.type === "well" || f.type === "burn") {
+      const d = f.type === "ring" ? t * r : r * (0.85 + Math.sin(18 * t) * 0.13);
+      b.put("ring", f.tint, f.x, 0.5, f.z, d, d, 2 * (1 - t), 0, Math.PI / 2, 0, "lit");
+      for (let j = 0; j < 14; j++) {
+        const p = polar((j * tau) / 14 + t * 4, d);
+        b.glow(f.x + p.x, 0.55, f.z + p.z, f.tint, 0.87 * (1 - t));
+      }
+    } else if (f.type === "burst") {
+      for (let j = 0; j < 9; j++) {
+        const p = polar(j * 2.4, r * t * 0.87);
+        b.put(
+          "gem",
+          f.tint,
+          f.x + p.x,
+          0.54 + Math.sin(t * 3) * r * (0.3 + (j % 3) * 0.3),
+          f.z + p.z,
+          0.064,
+          0.16 * (1 - t),
+          0.063,
+          j,
+          t * 5,
+          0,
+          "lit",
+        );
+      }
+      b.glow(f.x, 0.83, f.z, f.tint, r * 2 * (1 - t));
+    } else {
+      const n = f.type === "arc" ? 6 : 1;
+      let x = f.x,
+        z = f.z;
+      for (let j = 1; j <= n; j++) {
+        const p = j / n,
+          u = f.x + (f.end.x - f.x) * p + (j === n ? 0 : Math.sin(j * 7 + g.time * 42) * 0.23),
+          v = f.z + (f.end.z - f.z) * p;
+        const d = Math.hypot(x - u, z - v);
+        b.put(
+          "box",
+          f.tint,
+          (x + u) / 2,
+          1.45 - 0.65 * (p - 0.5 / n),
+          (z + v) / 2,
+          0.059,
+          0.059,
+          Math.hypot(d, 0.65 / n),
+          Math.atan2(u - x, v - z),
+          Math.atan2(0.65 / n, d),
+          0,
+          "lit",
+        );
+        x = u;
+        z = v;
+      }
+      b.glow(x, 0.85, z, f.tint, 1.25);
+    }
+  }
+}

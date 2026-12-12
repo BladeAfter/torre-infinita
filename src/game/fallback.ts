@@ -1,0 +1,102 @@
+import type { Battle } from "../lib/tower-game";
+import { positions } from "../lib/tower-game";
+import type { View } from "./arena";
+export function fallback(canvas: HTMLCanvasElement) {
+  const c = canvas.getContext("2d")!;
+  function render(b: Battle, t: number, v: View) {
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    c.fillStyle = "#142b36";
+    c.fillRect(0, 0, w, h);
+    c.save();
+    const scale = (h / Math.max(20.8, Math.min(32, (22 * h) / w))) * v.zoom;
+    c.translate(w / 2, h / 2);
+    c.scale(scale, scale * 0.77);
+    c.translate(-v.x, 1.1 - v.z);
+    function path(d: string, color: string) {
+      c.fillStyle = color;
+      c.fill(new Path2D(d));
+    }
+    function disc(x: number, z: number, r: number, col: string) {
+      c.fillStyle = col;
+      c.beginPath();
+      c.arc(x, z, r, 0, Math.PI * 2);
+      c.fill();
+    }
+    disc(0, 0, 13, "#305355");
+    for (let j = 0; j < 8; j++) {
+      c.rotate(Math.PI / 4);
+      for (let i = 0; i < 17; i++) {
+        c.fillStyle = i % 2 ? "#586263" : "#526367";
+        c.fillRect(-0.87, i * 0.76, 1.74, 0.71);
+      }
+    }
+    for (let i = 0; i < 360; i++) {
+      const x = 21 * Math.sin(i * 71),
+        z = 19 * Math.cos(i * 3);
+      if (Math.hypot(x, z) < 12) continue;
+      c.save();
+      c.translate(x, z);
+      disc(0, 0, 1, "#142134");
+      path(
+        "M-1 0 L-.55 -.9 L-.8 -.9 L0 -3.5 L.8 -.9 L.55 -.9 L1 0Z",
+        i % 2 ? "#276051" : "#1c4853",
+      );
+      c.restore();
+    }
+    disc(0, 0, 3.14, "#b99864");
+    disc(0, 0, 3, "#303950");
+    disc(0, 0, 2, "#526780");
+    positions.forEach(({ x, z }, i) => {
+      disc(x, z, 0.5, "#c9a066");
+      disc(x, z, 0.41, "#24354a");
+      if (b.sockets[i]) {
+        c.fillStyle = "#67efff";
+        c.fillRect(x - 0.2, z - 0.68, 0.4, 0.8);
+        c.fillStyle = "white";
+        c.font = ".55px sans-serif";
+        c.fillText(b.sockets[i]!.kind.slice(0, 2), x - 0.27, z + 0.45);
+      }
+    });
+    path("M-1.5 .5 L-1 -3 L1 -3 L1.5 .5 L0 1Z", "#93abb9");
+    path("M0 1V-3H1L1.5 .5Z", "#556788");
+    c.fillStyle = "#b68959";
+    c.fillRect(-1.5, -3.1, 3, 0.46);
+    for (let i = -1; i <= 1; i++) c.fillRect(i - 0.28, -3.6, 0.56, 0.6);
+    c.shadowBlur = 22;
+    c.shadowColor = "#12ffff";
+    path("M0 -5.6L.61 -4.4L0 -3.3L-.61 -4.4Z", "#55faff");
+    c.shadowBlur = 0;
+    for (const e of b.enemies.active) {
+      c.save();
+      c.translate(e.x, e.z);
+      c.scale(e.size, e.size);
+      disc(0, 0, 0.5, "#192030");
+      c.translate(0, Math.sin(t * 8 + e.id) * 0.06);
+      path(
+        "M-.46 0L-.63 -.75L-.28 -.6L-.55 -1.37L-.1 -.97H.1L.55 -1.37L.28 -.6L.63 -.75L.46 0L0 -.18Z",
+        e.hit > 0 ? "#ffa888" : "#c34145",
+      );
+      for (const j of [-1, 1]) disc(j * 0.21, -0.6, 0.088, "#ffdc7a");
+      c.restore();
+    }
+    for (const f of b.effects.active) {
+      c.strokeStyle = "#" + f.tint.toString(16).padStart(6, "0");
+      c.lineWidth = 0.093;
+      c.beginPath();
+      if (f.type === "arc" || f.type === "beam") {
+        c.moveTo(f.x, f.z);
+        c.lineTo(f.end.x, f.end.z);
+      } else c.arc(f.x, f.z, f.radius * (1 - f.life / f.duration), 0, Math.PI * 2);
+      c.stroke();
+    }
+    for (const s of b.shots.active)
+      disc(s.x, s.z, 0.174, s.type === "enemy" ? "#ff5148" : "#6effff");
+    c.restore();
+  }
+  return { render, dispose() {} };
+}
