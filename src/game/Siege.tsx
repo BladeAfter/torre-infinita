@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef, useReducer } from "react";
 import { Painting } from "./Painting";
-import goldBullion from "../assets/gold-bullion.webp.asset.json";
-import tonGram from "../assets/ton-gram.webp.asset.json";
+import goldBullion from "../assets/gold-transparent.webp.asset.json";
+import tonGram from "../assets/ton-transparent.webp.asset.json";
 import { Session, attach } from "./session";
 import {
   modules,
