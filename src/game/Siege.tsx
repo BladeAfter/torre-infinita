@@ -28,13 +28,13 @@ function Meter({ value, kind }: { value: number; kind: string }) {
 function Resources({ b }: { b: Battle }) {
   return (
     <div className="resources">
-      <span title="Créditos">
+      <span className="resource-card resource-gold" title="Gold · Créditos" aria-label={`Gold: ${b.coins}`}>
         <Painting name="gold" />
-        {b.coins}
+        <span className="resource-copy"><small>Gold</small><strong>{b.coins}</strong></span>
       </span>
-      <span title="Liga arcana">
+      <span className="resource-card resource-ton" title="Ton · Liga arcana" aria-label={`Ton: ${b.alloy}`}>
         <Painting name="alloy" />
-        {b.alloy}
+        <span className="resource-copy"><small>Ton</small><strong>{b.alloy}</strong></span>
       </span>
     </div>
   );
