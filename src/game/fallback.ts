@@ -1,6 +1,12 @@
-import type { Battle } from "../lib/tower-game";
+import type { Battle, Enemy } from "../lib/tower-game";
 import { positions } from "../lib/tower-game";
 import type { View } from "./arena";
+const wingReach: Partial<Record<Enemy["kind"], number>> = {
+  wing: 1.2,
+  elite: 1.25,
+  boss: 1.3,
+  titan: 1.35,
+};
 export function fallback(canvas: HTMLCanvasElement) {
   const c = canvas.getContext("2d")!;
   function render(b: Battle, t: number, v: View) {
@@ -78,6 +84,32 @@ export function fallback(canvas: HTMLCanvasElement) {
       c.scale(e.size, e.size);
       disc(0, 0, 0.5, "#192030");
       c.translate(0, Math.sin(t * 8 + e.id) * 0.06);
+      const reach = wingReach[e.kind];
+      if (reach)
+        for (const j of [-1, 1]) {
+          const open =
+            e.kind === "wing"
+              ? 0.72 + 0.28 * Math.sin(t * 9 + e.id)
+              : e.state === "windup" || e.cast < 0.6
+                ? 1
+                : e.state === "march" || e.state === "hit"
+                  ? 0.5 + 0.06 * Math.sin(t * 8 + e.id)
+                  : 0.42 + 0.03 * Math.sin(t * 1.7 + e.id);
+          c.save();
+          c.translate(j * 0.3, -0.72);
+          c.scale(j * reach * open * (e.hit > 0 ? 0.85 : 1), reach);
+          path(
+            "M0 0L.55 -.5L1.25 -.62L1.5 -.1L1.2 -.22L1.1 .28L.82 .08L.62 .5L.42 .18L.1 .3Z",
+            e.hit > 0 ? "#ffb9a0" : e.kind === "boss" ? "#4b2f9a" : "#74203a",
+          );
+          c.strokeStyle = "#e8b77a";
+          c.lineWidth = 0.05;
+          c.lineJoin = "round";
+          c.stroke(
+            new Path2D("M0 0L.55 -.5L1.25 -.62M.55 -.5L1.5 -.1M.55 -.5L1.1 .28M.55 -.5L.62 .5"),
+          );
+          c.restore();
+        }
       path(
         "M-.46 0L-.63 -.75L-.28 -.6L-.55 -1.37L-.1 -.97H.1L.55 -1.37L.28 -.6L.63 -.75L.46 0L0 -.18Z",
         e.hit > 0 ? "#ffa888" : "#c34145",

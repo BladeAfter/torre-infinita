@@ -34,3 +34,4 @@ use the editor.
 - Keep gameplay and records in React session state; no persistent leaderboard or accounts are provided.
 - Advance gameplay only while playing, and keep arena pan/zoom independent of simulation coordinates so visual navigation never changes combat.
 - Keep currency card artwork in CDN asset pointers used by Resources; resource illustrations must not change combat or currency balances.
+- Build creature wings in `src/game/art.ts` as a procedural rig (joints → `Batch.limb` bones and `Batch.tri` membrane) posed from enemy state; wings only read combat state, so visuals never change balance. Mirror winged kinds in the 2D `fallback.ts`.
