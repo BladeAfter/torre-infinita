@@ -1,3 +1,4 @@
+import { CombatAudio } from "./audio";
 import { Battle, STEP, positions } from "../lib/tower-game";
 import type { Quality, View } from "./arena";
 import { fallback } from "./fallback";
@@ -71,8 +72,8 @@ export function attach(s: Session, canvas: HTMLCanvasElement, update: () => void
     count = 0,
     visualTime = 0,
     raf = 0,
-    disposed = false,
-    lastShot = 0;
+    disposed = false;
+  const combatAudio = new CombatAudio();
   const pointers = new Map<number, { x: number; y: number }>();
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
@@ -184,10 +185,7 @@ export function attach(s: Session, canvas: HTMLCanvasElement, update: () => void
             update();
           }
           s.best = Math.max(s.best, b.wave);
-          if (lastShot !== b.audio) {
-            s.tone(330, 86, 0.042);
-            lastShot = b.audio;
-          }
+          combatAudio.play(b, s.sound ? s.audio : undefined);
           visualTime += dt * s.speed;
         } else if (!s.started && !s.panel) visualTime += dt;
         const freeze = s.panel || b.over || b.choices.length;

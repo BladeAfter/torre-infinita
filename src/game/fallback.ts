@@ -62,11 +62,17 @@ export function fallback(canvas: HTMLCanvasElement) {
       disc(x, z, 0.41, "#24354a");
       disc(x, z, 0.22, "#53edff");
       if (b.sockets[i]) {
-        c.fillStyle = "#67efff";
-        c.fillRect(x - 0.2, z - 0.68, 0.4, 0.8);
-        c.fillStyle = "white";
-        c.font = ".55px sans-serif";
-        c.fillText(b.sockets[i]!.kind.slice(0, 2), x - 0.27, z + 0.45);
+        const m = b.sockets[i]!;
+        c.save();
+        c.translate(x, z);
+        c.rotate(-m.angle);
+        path("M-.4 -.45L.4 -.45L.35 .45L-.35 .45Z", "#876338");
+        if (["cannon", "shell", "laser", "fire", "frost"].includes(m.kind)) {
+          path("M-.29 -.4L.29 -.4L.18 .72L.25 .92L-.25 .92L-.18 .72Z", "#253c59");
+          c.fillStyle = "#ecbb67";
+          for (const y of [0, 0.61, 0.81]) c.fillRect(-0.24, y, 0.48, 0.08);
+        } else path("M0 -.75L.4 0L0 .75L-.4 0Z", "#6cefff");
+        c.restore();
       }
     });
     path("M-1.5 .5 L-1 -3 L1 -3 L1.5 .5 L0 1Z", "#93abb9");
@@ -127,8 +133,18 @@ export function fallback(canvas: HTMLCanvasElement) {
       } else c.arc(f.x, f.z, f.radius * (1 - f.life / f.duration), 0, Math.PI * 2);
       c.stroke();
     }
-    for (const s of b.shots.active)
-      disc(s.x, s.z, 0.174, s.type === "enemy" ? "#ff5148" : "#6effff");
+    for (const s of b.shots.active) {
+      c.save();
+      c.translate(s.x, s.z);
+      c.rotate(-Math.atan2(s.vx, s.vz));
+      if (s.type === "core" || s.type === "bolt") {
+        path("M0 .85L-.15 -.1L0 -.25L.15 -.1Z", "#f4fbff");
+        c.fillStyle = "#ffbb47";
+        c.fillRect(-0.26, -0.27, 0.52, 0.08);
+        c.fillRect(-0.04, -0.6, 0.08, 0.36);
+      } else disc(0, 0, 0.174, s.type === "enemy" ? "#ff5148" : "#6effff");
+      c.restore();
+    }
     c.restore();
   }
   return { render, dispose() {} };
