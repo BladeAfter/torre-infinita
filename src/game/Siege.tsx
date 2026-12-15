@@ -2,7 +2,12 @@ import { useEffect, useState, useRef, useReducer } from "react";
 import { Painting } from "./Painting";
 import goldBullion from "../assets/gold-transparent.webp.asset.json";
 import tonGram from "../assets/ton-transparent.webp.asset.json";
-import { Session, attach } from "./session";
+import hudForge from "../assets/hud-forge.webp.asset.json";
+import hudModules from "../assets/hud-modules.webp.asset.json";
+import hudPulse from "../assets/hud-pulse.webp.asset.json";
+import hudEnergy from "../assets/hud-energy.webp.asset.json";
+import hudAim from "../assets/hud-aim.webp.asset.json";
+import { Session, attach, type Panel as PanelName } from "./session";
 import {
   modules,
   perks,
@@ -47,43 +52,76 @@ function Resources({ b }: { b: Battle }) {
   );
 }
 
+type DockPanel = "Forja" | "Módulos" | "Energia" | "Mira";
+const isDockPanel = (panel: PanelName): panel is DockPanel =>
+  panel === "Forja" || panel === "Módulos" || panel === "Energia" || panel === "Mira";
+
 function Dock({ s }: { s: Session }) {
   const { t } = useI18n();
   const b = s.game;
+  // The ring reads the recharge the rules set, so it stays right if that value changes.
+  const peak = useRef(0);
+  const cooldown = s.started ? b.cooldown : 0;
+  peak.current = cooldown > 0 ? Math.max(peak.current, cooldown) : 0;
+  const remaining = peak.current > 0 ? cooldown / peak.current : 0;
+  const state = !s.ready ? "loading" : !s.started ? "start" : cooldown > 0 ? "cooling" : "ready";
+  const forgeHint =
+    b.coins >= b.cost("damage") ||
+    b.coins >= b.cost("rate") ||
+    (b.health < 100 && b.coins >= b.cost("repair"));
+  const cheapest = Math.min(...Object.values(modules).map((m) => m[1]));
+  const modulesHint = b.sockets.some((m) => b.alloy >= (m ? modules[m.kind][1] : cheapest));
+  const tab = (panel: DockPanel, icon: string, label: string, hint = false) => (
+    <button
+      className={"tab" + (s.panel === panel ? " active" : "")}
+      aria-pressed={s.panel === panel}
+      onClick={() => s.open(s.panel === panel ? null : panel)}
+    >
+      <span className="icon">
+        <img src={icon} alt="" width={48} height={48} draggable={false} />
+        {hint && <i className="hint" data-testid={"hint-" + panel} />}
+      </span>
+      <span className="label">{label}</span>
+    </button>
+  );
   return (
-    <nav aria-label={t("options")}>
-      <button onClick={() => s.open("Forja")}>
-        <Painting name="forge" />
-        <span>{t("forge")}</span>
-      </button>
-      <button onClick={() => s.open("Módulos")}>
-        <Painting name="citadel" />
-        <span>{t("modules")}</span>
-      </button>
+    <nav className="dock" aria-label={t("options")}>
+      {tab("Forja", hudForge.url, t("forge"), forgeHint)}
+      {tab("Módulos", hudModules.url, t("modules"), modulesHint)}
       <button
-        className={s.started ? "command pulse" : "command start"}
-        disabled={!s.ready || (s.started && b.cooldown > 0)}
+        className={"core " + state}
+        data-testid="pulse-core"
+        disabled={!s.ready || !!s.panel || cooldown > 0}
+        aria-label={
+          state === "cooling" ? t("pulseCooldown", { seconds: Math.ceil(cooldown) }) : undefined
+        }
         onClick={() => s.action()}
       >
-        <Painting name={s.started ? "pulse" : "siege"} />
-        <span>
-          {!s.ready
-            ? t("loading")
-            : !s.started
-              ? t("startSiege")
-              : b.cooldown > 0
-                ? t("pulseCooldown", { seconds: Math.ceil(b.cooldown) })
-                : t("arcanePulse")}
+        <span className="aura" />
+        <svg className="ring" viewBox="0 0 100 100" aria-hidden="true">
+          <circle className="track" cx="50" cy="50" r="46" />
+          <circle
+            className="charge"
+            cx="50"
+            cy="50"
+            r="46"
+            pathLength={100}
+            strokeDasharray={100}
+            strokeDashoffset={100 * remaining}
+          />
+        </svg>
+        <img src={hudPulse.url} alt="" width={64} height={64} draggable={false} />
+        {state === "cooling" && (
+          <b className="timer" aria-hidden="true">
+            {Math.ceil(cooldown)}
+          </b>
+        )}
+        <span className="label">
+          {state === "loading" ? t("loading") : state === "start" ? t("startSiege") : t("arcanePulse")}
         </span>
       </button>
-      <button onClick={() => s.open("Energia")}>
-        <Painting name="electricity" />
-        <span>{t("energy")}</span>
-      </button>
-      <button onClick={() => s.open("Mira")}>
-        <Painting name="sight" />
-        <span>{t("aim")}</span>
-      </button>
+      {tab("Energia", hudEnergy.url, t("energy"))}
+      {tab("Mira", hudAim.url, t("aim"))}
     </nav>
   );
 }
@@ -183,9 +221,12 @@ function Panel({ s }: { s: Session }) {
     over = b.over,
     panel = s.panel;
   const ref = useRef<HTMLDialogElement>(null);
+  // Dock panels float above the command bar and leave the battlefield in view.
+  const sheet = !over && !level && isDockPanel(panel);
   useEffect(() => {
-    ref.current?.showModal();
-  }, []);
+    if (sheet) ref.current?.show();
+    else ref.current?.showModal();
+  }, [sheet]);
   const close = () => s.open(null);
   const change = () => {
     s.tone(330, 550);
@@ -212,6 +253,7 @@ function Panel({ s }: { s: Session }) {
   return (
     <dialog
       ref={ref}
+      className={sheet ? "sheet" : undefined}
       aria-label={title}
       onCancel={(e) => e.preventDefault()}
       onClick={(e) => {
@@ -464,11 +506,13 @@ export function Siege() {
   useEffect(() => attach(s, canvas.current!, update), [s]);
   const b = s.game;
   const blocked = [b.core, ...b.sockets].filter((m) => m && m.lock > 0).length;
+  const lowFx = s.flat || s.quality === "Baixa" || (s.quality === "Automática" && s.auto === 0);
   const boss = b.enemies.active.find((e) => ["titan", "boss", "elite"].includes(e.kind));
   return (
-    <main className="siege" dir={dir}>
+    <main className="siege" dir={dir} data-fx={lowFx ? "low" : undefined}>
       <canvas ref={canvas} aria-label={t("battlefieldAria")} />
       <div className={"vignette " + (b.hurt > 0 ? "hurt" : "")} />
+      {isDockPanel(s.panel) && <div className="scrim" onClick={() => s.open(null)} />}
       <header>
         <div className="vitals">
           <div className="badge">
@@ -529,22 +573,15 @@ export function Siege() {
         </div>
       )}
       {b.breakClock > 0 && <div className="next">{t("waveReward")}</div>}
-      <aside>
-        <button aria-label={t("zoomIn")} onClick={() => s.zoom(1.13)}>
-          {t("more")}
-        </button>
-        <button
-          aria-label={t("center")}
-          onClick={() => {
-            s.view = { x: 0, z: 0, zoom: 1 };
-          }}
-        >
-          {t("center")}
-        </button>
-        <button aria-label={t("zoomOut")} onClick={() => s.zoom(0.885)}>
-          {t("less")}
-        </button>
-      </aside>
+      <button className="recenter" aria-label={t("center")} title={t("center")} onClick={() => {
+        s.view = { x: 0, z: 0, zoom: 1 };
+      }}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="6.5" />
+          <circle cx="12" cy="12" r="1.6" className="dot" />
+          <path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4" />
+        </svg>
+      </button>
       <footer>
         <div className="zone">
           <div>
