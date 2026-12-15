@@ -1,6 +1,3 @@
-@import "@fontsource/cinzel/latin-700.css";
-@import "@fontsource/barlow-condensed/latin-500.css";
-@import "@fontsource/barlow-condensed/latin-600.css";
 /*
  * Tailwind v4 entry: config lives here, with no tailwind.config.js or PostCSS plugin.
  * - Keep every @import in this top block, above @theme and the rest of the file. Install an

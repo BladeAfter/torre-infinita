@@ -25,7 +25,6 @@ function haloTexture() {
   ctx.fillRect(0, 0, 128, 128);
   return new T.CanvasTexture(c);
 }
- feature/eternal-tower
 function brushedMetal() {
   const data = new Uint8Array(128 * 128 * 4),
     random = randomSource(711);
@@ -41,6 +40,8 @@ function brushedMetal() {
   tex.minFilter = T.LinearMipmapLinearFilter;
   tex.magFilter = T.LinearFilter;
   tex.needsUpdate = true;
+  return tex;
+}
 
 // Unit triangle: an instance matrix maps it onto any three points of a wing membrane.
 function webGeometry() {
@@ -87,7 +88,6 @@ function membraneTexture() {
   }
   const tex = new T.CanvasTexture(c);
   tex.colorSpace = T.SRGBColorSpace;
- main
   return tex;
 }
 const geo = () => ({
@@ -106,11 +106,7 @@ const geo = () => ({
   web: webGeometry(),
 });
 type Shape = keyof ReturnType<typeof geo>;
- feature/eternal-tower
-type Finish = "metal" | "matte" | "lit" | "glow" | "shade";
-
-type Finish = "matte" | "lit" | "glow" | "shade" | "skin";
- main
+type Finish = "metal" | "matte" | "lit" | "glow" | "shade" | "skin";
 const capacities = {
   blade: 128,
   barrel: 8,
@@ -136,19 +132,17 @@ export class Batch {
   private texture = haloTexture();
   private membrane = membraneTexture();
   private materials = {
- feature/eternal-tower
     metal: new T.MeshStandardMaterial({
       map: brushedMetal(),
       metalness: 0.55,
       roughness: 0.32,
       side: T.DoubleSide,
-
+    }),
     skin: new T.MeshStandardMaterial({
       flatShading: true,
       roughness: 0.6,
       side: T.DoubleSide,
       map: this.membrane,
- main
     }),
     matte: new T.MeshStandardMaterial({ flatShading: true, roughness: 0.86 }),
     lit: new T.MeshBasicMaterial(),
@@ -173,7 +167,7 @@ export class Batch {
     const key = s + f;
     let mesh = this.batches.get(key);
     if (!mesh) {
-      const solid = f === "matte" || f === "skin";
+      const solid = f === "metal" || f === "matte" || f === "skin";
       mesh = new T.InstancedMesh(this.shapes[s], this.materials[f], capacities[s]);
       mesh.count = 0;
       mesh.frustumCulled = false;
@@ -286,25 +280,8 @@ export class Batch {
     rz = 0,
     f: Finish = "matte",
   ) {
-feature/eternal-tower
-    const key = s + f;
-    let mesh = this.batches.get(key);
-    if (!mesh) {
-      mesh = new T.InstancedMesh(this.shapes[s], this.materials[f], capacities[s]);
-      mesh.count = 0;
-      mesh.frustumCulled = false;
-      mesh.castShadow = (f === "metal" || f === "matte") && s !== "rock";
-      mesh.receiveShadow = f === "metal" || f === "matte";
-      if (!this.fixed) mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-      if (f === "glow") mesh.renderOrder = 2;
-      this.batches.set(key, mesh);
-      this.scene.add(mesh);
-    }
-    if (mesh.count >= mesh.instanceMatrix.count) return;
-=======
     const mesh = this.slot(s, f);
     if (!mesh) return;
- main
     this.dummy.position.set(x, y, z);
     this.dummy.rotation.set(rx, ry, rz, "YXZ");
     this.dummy.scale.set(w, h, d);
