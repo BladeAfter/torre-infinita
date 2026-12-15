@@ -7,6 +7,7 @@
 - [x] Experiência, escolhas temporárias, oito estágios visuais, elite, chefe e colosso.
 - [x] Vale das Ruínas, iluminação cíclica, chuva, som sintetizado e controles adaptados ao toque.
 - [x] Versão portátil e modo 2D de compatibilidade.
+- [x] Traduzir toda a interface para 16 idiomas, com seletor, preferência local e layout RTL para persa e árabe.
 
 ## Próximas etapas
 

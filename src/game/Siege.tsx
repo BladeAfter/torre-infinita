@@ -6,7 +6,6 @@ import { Session, attach } from "./session";
 import {
   modules,
   perks,
-  stages,
   levelCost,
   type Mod,
   type Mode,
@@ -14,44 +13,52 @@ import {
   type Battle,
 } from "../lib/tower-game";
 import type { Quality } from "./arena";
+import { languageNames, locales, useI18n } from "./i18n";
+
 const pad = (n: number) => String(n).padStart(2, "0");
-function Meter({ value, kind }: { value: number; kind: string }) {
+
+function Meter({ value, kind }: { value: number; kind: "health" | "energy" }) {
+  const { t } = useI18n();
   return (
     <div className={"meter " + kind}>
       <div>
         <i style={{ width: value + "%" }} />
         <strong>
-          {kind === "health" ? "Vida" : "Energia"} {Math.ceil(value)} <span>/ 100</span>
+          {t(kind)} {Math.ceil(value)} <span>/ 100</span>
         </strong>
       </div>
     </div>
   );
 }
+
 function Resources({ b }: { b: Battle }) {
+  const { t } = useI18n();
   return (
     <div className="resources">
-      <span className="resource-card resource-gold" title="Gold · Créditos" aria-label={`Gold: ${b.coins}`}>
+      <span className="resource-card resource-gold" title={t("goldCredits")} aria-label={`${t("gold")}: ${b.coins}`}>
         <img className="painting" src={goldBullion.url} alt="" width={26} height={26} draggable={false} />
-        <span className="resource-copy"><small>Gold</small><strong>{b.coins}</strong></span>
+        <span className="resource-copy"><small>{t("gold")}</small><strong>{b.coins}</strong></span>
       </span>
-      <span className="resource-card resource-ton" title="Ton · Liga arcana" aria-label={`Ton: ${b.alloy}`}>
+      <span className="resource-card resource-ton" title={t("alloyCredits")} aria-label={`${t("ton")}: ${b.alloy}`}>
         <img className="painting" src={tonGram.url} alt="" width={26} height={26} draggable={false} />
-        <span className="resource-copy"><small>Ton</small><strong>{b.alloy}</strong></span>
+        <span className="resource-copy"><small>{t("ton")}</small><strong>{b.alloy}</strong></span>
       </span>
     </div>
   );
 }
+
 function Dock({ s }: { s: Session }) {
+  const { t } = useI18n();
   const b = s.game;
   return (
-    <nav aria-label="Comando">
+    <nav aria-label={t("options")}>
       <button onClick={() => s.open("Forja")}>
         <Painting name="forge" />
-        <span>Forja</span>
+        <span>{t("forge")}</span>
       </button>
       <button onClick={() => s.open("Módulos")}>
         <Painting name="citadel" />
-        <span>Módulos</span>
+        <span>{t("modules")}</span>
       </button>
       <button
         className={s.started ? "command pulse" : "command start"}
@@ -61,30 +68,32 @@ function Dock({ s }: { s: Session }) {
         <Painting name={s.started ? "pulse" : "siege"} />
         <span>
           {!s.ready
-            ? "Carregando"
+            ? t("loading")
             : !s.started
-              ? "Iniciar cerco"
+              ? t("startSiege")
               : b.cooldown > 0
-                ? "Pulso · " + Math.ceil(b.cooldown) + "s"
-                : "Pulso arcano"}
+                ? t("pulseCooldown", { seconds: Math.ceil(b.cooldown) })
+                : t("arcanePulse")}
         </span>
       </button>
       <button onClick={() => s.open("Energia")}>
         <Painting name="electricity" />
-        <span>Energia</span>
+        <span>{t("energy")}</span>
       </button>
       <button onClick={() => s.open("Mira")}>
         <Painting name="sight" />
-        <span>Mira</span>
+        <span>{t("aim")}</span>
       </button>
     </nav>
   );
 }
-const slots = ["Sudeste", "Nordeste", "Noroeste", "Sudoeste"];
+
 function Workshop({ s }: { s: Session }) {
+  const { t, content } = useI18n();
   const b = s.game;
   const [i, slot] = useState(s.slot);
   const current = b.sockets[i];
+  const slots = content.slots;
   const build = (k: Mod | null) => {
     if (b.build(i, k)) {
       s.tone(155, 610, 0.15);
@@ -104,30 +113,30 @@ function Workshop({ s }: { s: Session }) {
             }}
           >
             <b>{label}</b>
-            {b.sockets[j] ? modules[b.sockets[j]!.kind][0] : "Livre"}
+            {b.sockets[j] ? content.modules[b.sockets[j]!.kind][0] : t("free")}
           </button>
         ))}
       </div>
       {current ? (
         <>
-          <p>{modules[current.kind][2]}</p>
+          <p>{content.modules[current.kind][1]}</p>
           <p>
-            Nível {current.level} · Calor {Math.floor(current.heat)}%{" "}
-            {current.lock > 0 ? " · Inativo por " + Math.ceil(current.lock) + "s" : ""}
+            {t("level", { level: current.level })} · {t("heat", { heat: Math.floor(current.heat) })}{" "}
+            {current.lock > 0 ? " · " + t("inactiveFor", { seconds: Math.ceil(current.lock) }) : ""}
           </p>
           <button
             className="row"
             disabled={b.alloy < modules[current.kind][1]}
             onClick={() => build(current.kind)}
           >
-            <Painting name={current.kind} /> Evoluir{" "}
+            <Painting name={current.kind} /> {t("upgrade")}{" "}
             <em>
               <Painting name="alloy" />
               {modules[current.kind][1]}
             </em>
           </button>
           <button className="row" onClick={() => build(null)}>
-            Desmontar
+            {t("dismantle")}
             <em>
               <Painting name="alloy" />+{Math.floor((modules[current.kind][1] * current.level) / 2)}
             </em>
@@ -135,12 +144,11 @@ function Workshop({ s }: { s: Session }) {
         </>
       ) : (
         <>
-          <p>
-            Use liga arcana para construir. Toque nas bases iluminadas da arena para escolher a
-            plataforma.
-          </p>
+          <p>{t("buildHelp")}</p>
           {(Object.keys(modules) as Mod[]).map((k) => {
-            const [name, cost, desc, , , energy] = modules[k];
+            const cost = modules[k][1];
+            const energy = modules[k][5];
+            const [name, description] = content.modules[k];
             return (
               <button
                 className="row module"
@@ -152,7 +160,7 @@ function Workshop({ s }: { s: Session }) {
                 <span>
                   <b>{name}</b>
                   <small>
-                    {desc} {energy > 0 ? energy + " EN" : ""}
+                    {description} {energy > 0 ? energy + " " + t("energyUnit") : ""}
                   </small>
                 </span>
                 <em>
@@ -167,7 +175,9 @@ function Workshop({ s }: { s: Session }) {
     </>
   );
 }
+
 function Panel({ s }: { s: Session }) {
+  const { t, content, locale, setLocale, formatNumber } = useI18n();
   const b = s.game,
     level = b.choices.length > 0,
     over = b.over,
@@ -181,20 +191,28 @@ function Panel({ s }: { s: Session }) {
     s.tone(330, 550);
     s.update();
   };
+  const panelTitles = {
+    Forja: t("forge"),
+    Módulos: t("modules"),
+    Energia: t("energy"),
+    Mira: t("aim"),
+    Opções: t("options"),
+    Pausa: t("siegePaused"),
+    Guia: t("howToPlay"),
+  };
   const title = over
-    ? "Torre destruída"
+    ? t("towerDestroyed")
     : level
-      ? "Escolha uma melhoria"
-      : panel === "Pausa"
-        ? "Cerco pausado"
-        : panel === "Guia"
-          ? "Como jogar"
-          : panel;
+      ? t("chooseUpgrade")
+      : panel
+        ? panelTitles[panel]
+        : "";
   const shop = panel === "Forja" || panel === "Módulos";
+  const killsLabel = t(b.kills === 1 ? "kill" : "kills");
   return (
     <dialog
       ref={ref}
-      aria-label={title ?? ""}
+      aria-label={title}
       onCancel={(e) => e.preventDefault()}
       onClick={(e) => {
         if (e.target === ref.current && !over && !level) close();
@@ -202,25 +220,22 @@ function Panel({ s }: { s: Session }) {
     >
       <section>
         <div className="sub">
-          {level ? "Nível " + b.level : over ? "Fim do cerco" : "Eternal Tower"}
+          {level ? t("level", { level: b.level }) : over ? t("endOfSiege") : "Eternal Tower"}
           <i />
         </div>
         <h2>{title}</h2>
         {!level && !over && (
-          <button aria-label="Fechar" className="close" onClick={close}>
-            Fechar
+          <button aria-label={t("close")} className="close" onClick={close}>
+            {t("close")}
           </button>
         )}
         {shop && <Resources b={b} />}
         <div className="scroll">
           {over && (
             <>
-              <p>
-                Horda {pad(b.wave)} · {b.kills} {b.kills === 1 ? "abate" : "abates"} · Recorde da
-                sessão {pad(s.best)}
-              </p>
+              <p>{t("overStats", { wave: pad(b.wave), kills: b.kills, killsLabel, best: pad(s.best) })}</p>
               <button className="primary" onClick={() => s.action()}>
-                Jogar novamente
+                {t("playAgain")}
               </button>
             </>
           )}
@@ -236,64 +251,54 @@ function Panel({ s }: { s: Session }) {
               >
                 <Painting name={k === "pierce" ? "rate" : k} />
                 <span>
-                  <small>{["", "Comum", "Avançada", "Especial"][perks[k][2]]}</small>
-                  <b>{perks[k][0]}</b>
-                  <small>{perks[k][1]}</small>
+                  <small>{[t("common"), t("advanced"), t("special")][perks[k][2] - 1]}</small>
+                  <b>{content.perks[k][0]}</b>
+                  <small>{content.perks[k][1]}</small>
                 </span>
               </button>
             ))}
           {panel === "Pausa" && (
             <>
-              <p>
-                Horda {b.wave} · {b.kills} {b.kills === 1 ? "abate" : "abates"} ·{" "}
-                {Math.floor(b.time / 60)}min {pad(Math.floor(b.time) % 60)}s
-              </p>
+              <p>{t("pauseStats", {
+                wave: b.wave,
+                kills: b.kills,
+                killsLabel,
+                minutes: Math.floor(b.time / 60),
+                seconds: pad(Math.floor(b.time) % 60),
+              })}</p>
               <button className="row" onClick={() => s.open("Guia")}>
-                Como jogar
+                {t("howToPlay")}
               </button>
               <button className="primary" onClick={close}>
-                Continuar
+                {t("continue")}
               </button>
             </>
           )}
           {panel === "Guia" && (
             <>
-              <p>
-                A torre atira sozinha. Use o pulso para atingir toda a horda e atordoar as
-                criaturas. A recarga leva 8 segundos.
-              </p>
-              <p>
-                Cada abate rende 15 créditos. Complete uma horda para ganhar mais 25 créditos e 5 de
-                liga. Gaste créditos na forja e liga em módulos.
-              </p>
-              <p>
-                Combine Tesla e criocristal para congelar grupos. Outras fusões usam fogo com
-                gravidade ou artilharia, drones com Tesla e laser com criocristal.
-              </p>
-              <p>
-                Arraste a arena para mover a câmera. Use a roda ou dois dedos para o zoom. P pausa e
-                Espaço ativa o pulso.
-              </p>
-              <p>
-                As melhorias valem até a destruição da torre. O recorde dura até recarregar a
-                página.
-              </p>
+              <p>{t("guidePulse")}</p>
+              <p>{t("guideRewards")}</p>
+              <p>{t("guideFusion")}</p>
+              <p>{t("guideCamera")}</p>
+              <p>{t("guideSession")}</p>
               <button className="primary" onClick={close}>
-                Entendi
+                {t("gotIt")}
               </button>
             </>
           )}
           {panel === "Forja" && (
             <>
-              <p>
-                Dano {Math.round(b.damage * b.damageScale)} · {b.rate.toFixed(2)} disparos/s ·{" "}
-                {b.xp}/{levelCost(b.level)} XP
-              </p>
+              <p>{t("forgeStats", {
+                damage: formatNumber(Math.round(b.damage * b.damageScale)),
+                rate: formatNumber(b.rate),
+                xp: b.xp,
+                cost: levelCost(b.level),
+              })}</p>
               {(
                 [
-                  ["damage", "Potência", "+10 de dano base", "damage"],
-                  ["rate", "Cadência", "+0,30 disparos por segundo", "rate"],
-                  ["repair", "Reparo", "Recupera até 30 de vida", "restore"],
+                  ["damage", t("power"), t("powerDesc"), "damage"],
+                  ["rate", t("rate"), t("rateDesc"), "rate"],
+                  ["repair", t("repair"), t("repairDesc"), "restore"],
                 ] as const
               ).map(([k, label, desc, painting]) => (
                 <button
@@ -318,9 +323,9 @@ function Panel({ s }: { s: Session }) {
               ))}
               {Object.keys(b.buffs).length > 0 && (
                 <p>
-                  Melhorias ativas ·{" "}
+                  {t("activeUpgrades")} ·{" "}
                   {Object.keys(b.buffs)
-                    .map((k) => perks[k as keyof typeof perks][0])
+                    .map((k) => content.perks[k as keyof typeof content.perks][0])
                     .join(", ")}
                 </p>
               )}
@@ -329,10 +334,7 @@ function Panel({ s }: { s: Session }) {
           {panel === "Módulos" && <Workshop s={s} />}
           {panel === "Energia" && (
             <>
-              <p>
-                Direcione a energia da fortaleza. Ao atingir 100% de calor, o módulo para por 3
-                segundos.
-              </p>
+              <p>{t("energyHelp")}</p>
               {(["Ataque", "Defesa", "Regeneração"] as Mode[]).map((k, i) => (
                 <button
                   className={"row " + (b.mode === k ? "chosen" : "")}
@@ -346,40 +348,30 @@ function Panel({ s }: { s: Session }) {
                     name={({ Ataque: "power", Defesa: "ward", Regeneração: "repair" } as const)[k]}
                   />
                   <span>
-                    <b>{k}</b>
-                    <small>
-                      {
-                        [
-                          "+15% de dano",
-                          "Reduz o dano recebido em 45%",
-                          "Converte 4 de energia em 4 de vida por segundo",
-                        ][i]
-                      }
-                    </small>
+                    <b>{content.modes[k]}</b>
+                    <small>{content.modeDescriptions[i] ?? ""}</small>
                   </span>
-                  {b.mode === k && <em>Ativo</em>}
+                  {b.mode === k && <em>{t("active")}</em>}
                 </button>
               ))}
-              <p>
-                Núcleo · {Math.floor(b.core.heat)}% de calor · {Math.floor(b.shield)} de escudo
-              </p>
+              <p>{t("coreStats", { heat: Math.floor(b.core.heat), shield: Math.floor(b.shield) })}</p>
               {b.sockets.map(
                 (m, i) =>
                   m && (
                     <p key={i}>
-                      {slots[i]} · {modules[m.kind][0]} · {Math.floor(m.heat)}% de calor{" "}
-                      {m.lock > 0 ? "· inativo" : ""}
+                      {content.slots[i] ?? ""} · {content.modules[m.kind][0]} · {t("moduleHeat", { heat: Math.floor(m.heat) })}{" "}
+                      {m.lock > 0 ? "· " + t("inactive") : ""}
                     </p>
                   ),
               )}
               {b.synergies.map((name) => (
-                <p key={name}>{name}</p>
+                <p key={name}>{content.synergies[name] ?? name}</p>
               ))}
             </>
           )}
           {panel === "Mira" && (
             <>
-              <p>Prioridade para o núcleo e as armas de mira livre.</p>
+              <p>{t("aimHelp")}</p>
               {(["Próximo", "Forte", "Distante"] as Priority[]).map((k, i) => (
                 <button
                   key={k}
@@ -393,26 +385,37 @@ function Panel({ s }: { s: Session }) {
                     name={({ Próximo: "sight", Forte: "cannon", Distante: "shell" } as const)[k]}
                   />
                   <span>
-                    <b>{k}</b>
-                    <small>
-                      {
-                        [
-                          "Foque a ameaça mais próxima.",
-                          "Mire na criatura com mais vida.",
-                          "Intercepte as criaturas mais distantes.",
-                        ][i]
-                      }
-                    </small>
+                    <b>{content.priorities[k]}</b>
+                    <small>{content.priorityDescriptions[i] ?? ""}</small>
                   </span>
-                  {b.priority === k && <em>Ativo</em>}
+                  {b.priority === k && <em>{t("active")}</em>}
                 </button>
               ))}
             </>
           )}
           {panel === "Opções" && (
             <>
+              <label className="language-picker">
+                <span>
+                  <b>{t("language")}</b>
+                  <small>{t("languageHelp")}</small>
+                </span>
+                <select
+                  aria-label={t("language")}
+                  data-testid="language-select"
+                  value={locale}
+                  onChange={(event) => {
+                    const next = locales.find((item) => item === event.target.value);
+                    if (next) setLocale(next);
+                  }}
+                >
+                  {locales.map((item) => (
+                    <option key={item} value={item}>{languageNames[item]}</option>
+                  ))}
+                </select>
+              </label>
               <button className="row" onClick={() => s.open("Guia")}>
-                Como jogar
+                {t("howToPlay")}
               </button>
               <button
                 className="row"
@@ -421,10 +424,10 @@ function Panel({ s }: { s: Session }) {
                   change();
                 }}
               >
-                Som {s.sound ? "ligado" : "desligado"}
+                {t("soundState", { state: t(s.sound ? "enabled" : "disabled") })}
               </button>
               <p>
-                {s.flat ? "Modo compatível 2D" : "Qualidade gráfica"} · {s.fps || "–"} FPS
+                {s.flat ? t("compatible2d") : t("graphicQuality")} · {s.fps || "–"} FPS
               </p>
               {!s.flat && (
                 <div className="slots">
@@ -437,13 +440,13 @@ function Panel({ s }: { s: Session }) {
                         change();
                       }}
                     >
-                      {q}
+                      {content.qualities[q]}
                     </button>
                   ))}
                 </div>
               )}
               <button className="primary" onClick={close}>
-                Voltar ao campo
+                {t("backToField")}
               </button>
             </>
           )}
@@ -452,7 +455,9 @@ function Panel({ s }: { s: Session }) {
     </dialog>
   );
 }
+
 export function Siege() {
+  const { t, content, dir } = useI18n();
   const [s] = useState(() => new Session());
   const [, update] = useReducer((n: number) => n + 1, 0);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -461,17 +466,17 @@ export function Siege() {
   const blocked = [b.core, ...b.sockets].filter((m) => m && m.lock > 0).length;
   const boss = b.enemies.active.find((e) => ["titan", "boss", "elite"].includes(e.kind));
   return (
-    <main className="siege">
-      <canvas ref={canvas} aria-label="Campo de batalha do Vale das Ruínas" />
+    <main className="siege" dir={dir}>
+      <canvas ref={canvas} aria-label={t("battlefieldAria")} />
       <div className={"vignette " + (b.hurt > 0 ? "hurt" : "")} />
       <header>
         <div className="vitals">
           <div className="badge">
             <Painting name="citadel" />
-            <span>NV. {b.level}</span>
+            <span>{t("levelShort")} {b.level}</span>
           </div>
           <div className="bars">
-            <h1>{stages[b.stage]}</h1>
+            <h1>{content.stages[b.stage] ?? content.stages[0]}</h1>
             <Meter kind="health" value={b.health} />
             <Meter kind="energy" value={b.energy} />
             <div className="xp">
@@ -481,7 +486,7 @@ export function Siege() {
         </div>
         <div className="wave">
           <strong>
-            Horda <b>{pad(b.wave)}</b>
+            {t("wave")} <b>{pad(b.wave)}</b>
           </strong>
           <div className="pips">
             {Array.from({ length: 10 }, (_, i) => (
@@ -491,81 +496,81 @@ export function Siege() {
         </div>
         <div className="right">
           <Resources b={b} />
-          <button className="square" aria-label="Opções" onClick={() => s.open("Opções")}>
-            Opções
+          <button className="square" aria-label={t("options")} onClick={() => s.open("Opções")}>
+            {t("options")}
           </button>
           <button
             className="square"
-            aria-label={s.started ? "Pausar" : "Como jogar"}
+            aria-label={s.started ? t("pause") : t("howToPlay")}
             onClick={() => s.pause()}
           >
-            {s.started ? "Pausar" : "Guia"}
+            {s.started ? t("pause") : t("guide")}
           </button>
         </div>
       </header>
       {(blocked > 0 || b.energy < 7) && (
         <button className="warning" onClick={() => s.open("Energia")}>
           {b.energy < 7
-            ? "Energia baixa"
+            ? t("lowEnergy")
             : blocked === 1
-              ? "1 módulo inativo"
-              : blocked + " módulos inativos"}
+              ? t("inactiveOne")
+              : t("inactiveMany", { count: blocked })}
         </button>
       )}
       {boss && (
         <div className="boss">
           {boss.kind === "titan"
-            ? "Colosso"
+            ? t("titan")
             : boss.kind === "boss"
-              ? "Guardião do abismo"
-              : "Elite"}{" "}
+              ? t("boss")
+              : t("elite")}{" "}
           · {Math.ceil((boss.hp / boss.max) * 100)}%
           <i style={{ width: (100 * boss.hp) / boss.max + "%" }} />
         </div>
       )}
-      {b.breakClock > 0 && <div className="next">Horda vencida · +25 créditos · +5 liga</div>}
+      {b.breakClock > 0 && <div className="next">{t("waveReward")}</div>}
       <aside>
-        <button aria-label="Aumentar zoom" onClick={() => s.zoom(1.13)}>
-          Mais
+        <button aria-label={t("zoomIn")} onClick={() => s.zoom(1.13)}>
+          {t("more")}
         </button>
         <button
-          aria-label="Centralizar"
+          aria-label={t("center")}
           onClick={() => {
             s.view = { x: 0, z: 0, zoom: 1 };
           }}
         >
-          Centro
+          {t("center")}
         </button>
-        <button aria-label="Diminuir zoom" onClick={() => s.zoom(0.885)}>
-          Menos
+        <button aria-label={t("zoomOut")} onClick={() => s.zoom(0.885)}>
+          {t("less")}
         </button>
       </aside>
       <footer>
         <div className="zone">
           <div>
             <Painting name="valley" />
-            Vale das Ruínas
+            {t("zoneName")}
           </div>
           <span>
-            {b.kills} {b.kills === 1 ? "abate" : "abates"} · Recorde {pad(s.best)}
+            {b.kills} {t(b.kills === 1 ? "kill" : "kills")} · {t("record", { best: pad(s.best) })}
           </span>
         </div>
         <Dock s={s} />
         <div className="pace">
           <button
             className="square"
-            aria-label="Alternar som"
+            aria-label={t("toggleSound")}
             onClick={() => {
               s.sound = !s.sound;
               s.tone(380, 600);
               update();
             }}
           >
-            {s.sound ? "Som ligado" : "Sem som"}
+            {s.sound ? t("soundOn") : t("soundOff")}
           </button>
           <button
             className="square"
-            aria-label="Alterar velocidade"
+            aria-label={t("changeSpeed")}
             onClick={() => {
               s.speed = s.speed === 1 ? 2 : 1;
               update();

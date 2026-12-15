@@ -35,3 +35,4 @@ use the editor.
 - Advance gameplay only while playing, and keep arena pan/zoom independent of simulation coordinates so visual navigation never changes combat.
 - Keep currency card artwork in CDN asset pointers used by Resources; resource illustrations must not change combat or currency balances.
 - Build creature wings in `src/game/art.ts` as a procedural rig (joints → `Batch.limb` bones and `Batch.tri` membrane) posed from enemy state; wings only read combat state, so visuals never change balance. Mirror winged kinds in the 2D `fallback.ts`.
+- Keep all player-facing game copy in `src/game/i18n/` with one catalog per locale and shared completeness types in `types.ts`; combat identifiers and `src/lib/tower-game.ts` rules stay language-independent, and locale changes must not recreate the `Session`.
