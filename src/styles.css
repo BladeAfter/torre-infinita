@@ -160,6 +160,11 @@
 
 .siege {
   --gold: #edbf80;
+  --resource-gold: oklch(0.79 0.12 78);
+  --resource-ton: oklch(0.77 0.12 235);
+  --resource-surface: oklch(0.19 0.03 255);
+  --resource-text: oklch(0.96 0.025 85);
+  --resource-shadow: oklch(0.1 0.025 255 / 0.6);
   --ink: #091525;
   --title: "Cinzel", Georgia, serif;
   font:
@@ -947,6 +952,46 @@
 .siege .resources > span {
   padding: 4px 12px 4px 5px;
   border-radius: 7px;
+}
+.siege .resources > .resource-card {
+  --resource-accent: var(--resource-gold);
+  min-width: 72px;
+  height: 37px;
+  gap: 6px;
+  padding: 3px 9px 3px 4px;
+  border: 1px solid color-mix(in oklch, var(--resource-accent) 65%, var(--resource-surface));
+  border-radius: 8px;
+  background: linear-gradient(145deg, color-mix(in oklch, var(--resource-accent) 13%, var(--resource-surface)), var(--resource-surface) 75%);
+  box-shadow: 0 3px 10px var(--resource-shadow), inset 0 1px 0 color-mix(in oklch, var(--resource-accent) 25%, transparent), inset 0 0 0 2px var(--resource-surface);
+  flex-shrink: 0;
+}
+.siege .resources > .resource-ton {
+  --resource-accent: var(--resource-ton);
+}
+.siege .resource-card .painting {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+}
+.siege .resource-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1;
+}
+.siege .resource-copy small {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--resource-accent);
+}
+.siege .resource-copy strong {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  font-variant-numeric: tabular-nums;
+  color: var(--resource-text);
 }
 .siege .zone {
   position: relative;

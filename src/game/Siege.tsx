@@ -1,5 +1,7 @@
 import { useEffect, useState, useRef, useReducer } from "react";
 import { Painting } from "./Painting";
+import goldBullion from "../assets/gold-transparent.webp.asset.json";
+import tonGram from "../assets/ton-transparent.webp.asset.json";
 import { Session, attach } from "./session";
 import {
   modules,
@@ -28,13 +30,13 @@ function Meter({ value, kind }: { value: number; kind: string }) {
 function Resources({ b }: { b: Battle }) {
   return (
     <div className="resources">
-      <span title="Créditos">
-        <Painting name="gold" />
-        {b.coins}
+      <span className="resource-card resource-gold" title="Gold · Créditos" aria-label={`Gold: ${b.coins}`}>
+        <img className="painting" src={goldBullion.url} alt="" width={26} height={26} draggable={false} />
+        <span className="resource-copy"><small>Gold</small><strong>{b.coins}</strong></span>
       </span>
-      <span title="Liga arcana">
-        <Painting name="alloy" />
-        {b.alloy}
+      <span className="resource-card resource-ton" title="Ton · Liga arcana" aria-label={`Ton: ${b.alloy}`}>
+        <img className="painting" src={tonGram.url} alt="" width={26} height={26} draggable={false} />
+        <span className="resource-copy"><small>Ton</small><strong>{b.alloy}</strong></span>
       </span>
     </div>
   );

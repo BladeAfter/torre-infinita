@@ -25,6 +25,7 @@ function haloTexture() {
   ctx.fillRect(0, 0, 128, 128);
   return new T.CanvasTexture(c);
 }
+ feature/eternal-tower
 function brushedMetal() {
   const data = new Uint8Array(128 * 128 * 4),
     random = randomSource(711);
@@ -40,6 +41,53 @@ function brushedMetal() {
   tex.minFilter = T.LinearMipmapLinearFilter;
   tex.magFilter = T.LinearFilter;
   tex.needsUpdate = true;
+
+// Unit triangle: an instance matrix maps it onto any three points of a wing membrane.
+function webGeometry() {
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+  g.setAttribute("normal", new T.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+  g.setAttribute("uv", new T.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
+  return g;
+}
+// Veins fan out from the bone corner and the skin darkens toward the worn trailing edge.
+function membraneTexture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const ctx = c.getContext("2d")!,
+    rnd = randomSource(97);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, 64, 64);
+  for (let i = 0; i < 90; i++) {
+    ctx.fillStyle = i % 2 ? "rgba(0,0,0,.07)" : "rgba(255,255,255,.1)";
+    ctx.beginPath();
+    ctx.arc(rnd() * 64, rnd() * 64, 1 + rnd() * 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const edge = ctx.createLinearGradient(0, 64, 40, 24);
+  edge.addColorStop(0, "rgba(0,0,0,.2)");
+  edge.addColorStop(0.45, "rgba(0,0,0,0)");
+  edge.addColorStop(1, "rgba(0,0,0,.34)");
+  ctx.fillStyle = edge;
+  ctx.fillRect(0, 0, 64, 64);
+  ctx.strokeStyle = "rgba(0,0,0,.3)";
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 6) * (Math.PI / 2),
+      l = 30 + rnd() * 30;
+    ctx.lineWidth = 0.6 + rnd() * 0.8;
+    ctx.beginPath();
+    ctx.moveTo(0, 64);
+    ctx.quadraticCurveTo(
+      Math.cos(a) * l * 0.5 + rnd() * 5,
+      64 - Math.sin(a) * l * 0.5 - rnd() * 5,
+      Math.cos(a) * l,
+      64 - Math.sin(a) * l,
+    );
+    ctx.stroke();
+  }
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.SRGBColorSpace;
+ main
   return tex;
 }
 const geo = () => ({
@@ -55,9 +103,14 @@ const geo = () => ({
   taper: new T.CylinderGeometry(0.73, 1, 1, 10),
   ring: new T.TorusGeometry(1, 0.019, 5, 48),
   plane: new T.PlaneGeometry(),
+  web: webGeometry(),
 });
 type Shape = keyof ReturnType<typeof geo>;
+ feature/eternal-tower
 type Finish = "metal" | "matte" | "lit" | "glow" | "shade";
+
+type Finish = "matte" | "lit" | "glow" | "shade" | "skin";
+ main
 const capacities = {
   blade: 128,
   barrel: 8,
@@ -68,9 +121,10 @@ const capacities = {
   gem: 3200,
   cone: 5000,
   pillar: 700,
-  taper: 1300,
+  taper: 2600,
   ring: 140,
   plane: 1600,
+  web: 7000,
 };
 // Static scenery and moving parts use separate batches. No scene graph per creature.
 export class Batch {
@@ -78,13 +132,23 @@ export class Batch {
   batches = new Map<string, T.InstancedMesh>();
   private dummy = new T.Object3D();
   private color = new T.Color();
+  private matrix = new T.Matrix4();
   private texture = haloTexture();
+  private membrane = membraneTexture();
   private materials = {
+ feature/eternal-tower
     metal: new T.MeshStandardMaterial({
       map: brushedMetal(),
       metalness: 0.55,
       roughness: 0.32,
       side: T.DoubleSide,
+
+    skin: new T.MeshStandardMaterial({
+      flatShading: true,
+      roughness: 0.6,
+      side: T.DoubleSide,
+      map: this.membrane,
+ main
     }),
     matte: new T.MeshStandardMaterial({ flatShading: true, roughness: 0.86 }),
     lit: new T.MeshBasicMaterial(),
@@ -105,6 +169,109 @@ export class Batch {
     private scene: T.Scene,
     private fixed = false,
   ) {}
+  private slot(s: Shape, f: Finish) {
+    const key = s + f;
+    let mesh = this.batches.get(key);
+    if (!mesh) {
+      const solid = f === "matte" || f === "skin";
+      mesh = new T.InstancedMesh(this.shapes[s], this.materials[f], capacities[s]);
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      mesh.castShadow = solid && s !== "rock";
+      mesh.receiveShadow = solid;
+      if (!this.fixed) mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      if (f === "glow") mesh.renderOrder = 2;
+      this.batches.set(key, mesh);
+      this.scene.add(mesh);
+    }
+    return mesh.count < mesh.instanceMatrix.count ? mesh : null;
+  }
+  private add(mesh: T.InstancedMesh, c: number) {
+    mesh.setMatrixAt(mesh.count, this.matrix);
+    mesh.setColorAt(mesh.count++, this.color.setHex(c));
+  }
+  // Stretches a unit-height shape from one joint to the next: the bones of a rig.
+  limb(
+    s: Shape,
+    c: number,
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    r: number,
+    f: Finish = "matte",
+  ) {
+    const dx = bx - ax,
+      dy = by - ay,
+      dz = bz - az,
+      len = Math.hypot(dx, dy, dz);
+    const mesh = len > 1e-5 ? this.slot(s, f) : null;
+    if (!mesh) return;
+    const up = Math.abs(dy) > len * 0.99;
+    let px = up ? 0 : -dz,
+      py = up ? dz : 0,
+      pz = up ? -dy : dx;
+    const pl = r / Math.hypot(px, py, pz);
+    px *= pl;
+    py *= pl;
+    pz *= pl;
+    const qx = (py * dz - pz * dy) / len,
+      qy = (pz * dx - px * dz) / len,
+      qz = (px * dy - py * dx) / len;
+    this.matrix.set(
+      px,
+      dx,
+      qx,
+      (ax + bx) / 2,
+      py,
+      dy,
+      qy,
+      (ay + by) / 2,
+      pz,
+      dz,
+      qz,
+      (az + bz) / 2,
+      0,
+      0,
+      0,
+      1,
+    );
+    this.add(mesh, c);
+  }
+  // A membrane panel spanning three joints.
+  tri(
+    c: number,
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    cx: number,
+    cy: number,
+    cz: number,
+  ) {
+    const mesh = this.slot("web", "skin");
+    if (!mesh) return;
+    const ux = bx - ax,
+      uy = by - ay,
+      uz = bz - az,
+      vx = cx - ax,
+      vy = cy - ay,
+      vz = cz - az;
+    let nx = uy * vz - uz * vy,
+      ny = uz * vx - ux * vz,
+      nz = ux * vy - uy * vx;
+    const nl = Math.hypot(nx, ny, nz);
+    if (nl < 1e-9) return;
+    nx /= nl;
+    ny /= nl;
+    nz /= nl;
+    this.matrix.set(ux, vx, nx, ax, uy, vy, ny, ay, uz, vz, nz, az, 0, 0, 0, 1);
+    this.add(mesh, c);
+  }
   put(
     s: Shape,
     c: number,
@@ -119,6 +286,7 @@ export class Batch {
     rz = 0,
     f: Finish = "matte",
   ) {
+feature/eternal-tower
     const key = s + f;
     let mesh = this.batches.get(key);
     if (!mesh) {
@@ -133,12 +301,16 @@ export class Batch {
       this.scene.add(mesh);
     }
     if (mesh.count >= mesh.instanceMatrix.count) return;
+=======
+    const mesh = this.slot(s, f);
+    if (!mesh) return;
+ main
     this.dummy.position.set(x, y, z);
     this.dummy.rotation.set(rx, ry, rz, "YXZ");
     this.dummy.scale.set(w, h, d);
     this.dummy.updateMatrix();
-    mesh.setMatrixAt(mesh.count, this.dummy.matrix);
-    mesh.setColorAt(mesh.count++, this.color.setHex(c));
+    this.matrix.copy(this.dummy.matrix);
+    this.add(mesh, c);
   }
   glow(x: number, y: number, z: number, c: number, size: number) {
     this.put("plane", c, x, y, z, size, size, 1, 0, -0.88, 0, "glow");
@@ -164,6 +336,7 @@ export class Batch {
     for (const m of Object.values(this.materials)) m.dispose();
     this.materials.metal.map?.dispose();
     this.texture.dispose();
+    this.membrane.dispose();
   }
 }
 const gold = 0xe6a14b,
@@ -575,6 +748,210 @@ export function citadel(b: Batch, g: Battle, t: number, detail: number) {
   }
   arsenal(b, g, t, detail);
 }
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+const smooth = (t: number) => {
+  t = clamp01(t);
+  return t * t * (3 - 2 * t);
+};
+const tone = (c: number, f: number) =>
+  (Math.min(255, Math.round(((c >> 16) & 255) * f)) << 16) |
+  (Math.min(255, Math.round(((c >> 8) & 255) * f)) << 8) |
+  Math.min(255, Math.round((c & 255) * f));
+// Wings are visual only: they read combat state and never write it.
+type Wing = {
+  fingers: number;
+  reach: number;
+  skin?: number;
+  torn?: boolean;
+  spikes?: boolean;
+  runes?: number;
+  plated?: boolean;
+};
+const wingStyles: Partial<Record<Enemy["kind"], Wing>> = {
+  wing: { fingers: 3, reach: 1.2 },
+  elite: { fingers: 4, reach: 1.25, skin: 0x8a1c40, torn: true, spikes: true },
+  boss: { fingers: 5, reach: 1.3, skin: 0x6a45d8, spikes: true, runes: 0xc98bff },
+  titan: { fingers: 5, reach: 1.35, skin: 0xa2362a, spikes: true, runes: 0xffb347, plated: true },
+};
+// One flight beat: preparation, downstroke, controlled recovery, short glide.
+function beat(u: number) {
+  u -= Math.floor(u);
+  if (u < 0.12) return mix(0.4, 0.82, smooth(u / 0.12));
+  if (u < 0.38) return mix(0.82, -0.55, smooth((u - 0.12) / 0.26));
+  if (u < 0.74) return mix(-0.55, 0.34, smooth((u - 0.38) / 0.36));
+  return mix(0.34, 0.4, (u - 0.74) / 0.26);
+}
+// Joint slots: 0 shoulder, 1 elbow, 2 wrist, 3+2i knuckle, 4+2i fingertip, 13 hip, 14+ scratch.
+const J = new Float32Array(3 * 22),
+  Q = new Float32Array(3 * 14);
+function blend(d: number, i: number, j: number, t: number) {
+  for (let k = 0; k < 3; k++) J[d * 3 + k] = mix(J[i * 3 + k]!, J[j * 3 + k]!, t);
+}
+function wings(
+  b: Batch,
+  e: Enemy,
+  w: Wing,
+  time: number,
+  cycle: number,
+  s: number,
+  skin: number,
+  claw: number,
+  place: (i: number, u: number, v: number, w: number) => void,
+) {
+  const n = w.fingers,
+    R = w.reach,
+    flying = e.kind === "wing";
+  const ph = e.id * 1.7,
+    breath = Math.sin(time * 1.7 + ph),
+    twitch = Math.max(0, Math.sin(time * 0.83 + ph * 3)) ** 24;
+  const since = 1.4 - e.attack,
+    striking = e.state === "attack",
+    wind = e.state === "windup" ? smooth(1 - e.attack / 0.35) : 0,
+    relax = striking ? smooth((since - 0.2) / 0.55) : 1,
+    casting = !w.runes ? 0 : e.cast < 0.6 ? smooth(1 - e.cast / 0.6) : smooth((e.cast - 3.6) / 0.4),
+    hurt = clamp01(e.hit / 0.105),
+    stun = e.stun > 0 ? 0.8 : 0,
+    moving = e.state === "march" || e.state === "hit",
+    drive = e.kind === "elite" ? 1 : 0.35 + (e.phase - 1) * 0.4;
+  let spread = flying
+    ? 1 - 0.38 * Math.sin(Math.PI * clamp01((cycle - 0.38) / 0.36))
+    : moving
+      ? 0.3 + 0.14 * drive + 0.03 * breath
+      : 0.2 + 0.025 * breath + 0.07 * twitch;
+  if (striking) spread = mix(1, spread, relax);
+  spread = mix(mix(spread, 1, Math.max(wind, casting)), 0.45, stun) * (1 - 0.22 * hurt);
+  const sweep = 0.4 * hurt;
+  // d runs from shoulder (0) to fingertip (1): outer joints lag, so the wing flexes like skin.
+  const lift = (d: number) => {
+    let v = flying
+      ? beat(cycle - 0.16 * d)
+      : moving
+        ? 0.34 + (0.05 + 0.1 * drive) * Math.sin(time * 8 + e.id * 3 - 1.3 * d)
+        : 0.3 + 0.035 * breath + 0.05 * twitch * d;
+    if (striking) v = mix(mix(0.95, -0.45, smooth((since - 0.07 * d) / 0.16)), v, relax);
+    v = mix(v, 0.95, wind);
+    v = mix(v, 0.72 + 0.05 * Math.sin(time * 42 + d * 3), casting);
+    v = mix(v, -0.22, stun);
+    return v + (0.11 * hurt + 0.05 * stun) * Math.sin(time * (hurt ? 95 : 31) + ph + d * 2);
+  };
+  const r = 0.05 * s * Math.sqrt(R),
+    arm = tone(skin, 0.86),
+    joint = tone(claw, 0.78);
+  const seg = (shape: Shape, c: number, i: number, j: number, t: number, f?: Finish) =>
+    b.limb(
+      shape,
+      c,
+      J[i * 3]!,
+      J[i * 3 + 1]!,
+      J[i * 3 + 2]!,
+      J[j * 3]!,
+      J[j * 3 + 1]!,
+      J[j * 3 + 2]!,
+      t,
+      f,
+    );
+  const ball = (i: number, c: number, t: number) =>
+    b.put("rock", c, J[i * 3]!, J[i * 3 + 1]!, J[i * 3 + 2]!, t, t, t, i + ph);
+  const web = (c: number, i: number, j: number, k: number) =>
+    b.tri(
+      c,
+      J[i * 3]!,
+      J[i * 3 + 1]!,
+      J[i * 3 + 2]!,
+      J[j * 3]!,
+      J[j * 3 + 1]!,
+      J[j * 3 + 2]!,
+      J[k * 3]!,
+      J[k * 3 + 1]!,
+      J[k * 3 + 2]!,
+    );
+  for (const side of [-1, 1]) {
+    const go = (dst: number, src: number, len: number, ang: number, d: number) => {
+      const l = lift(d),
+        out = Math.cos(ang) * len * R;
+      const o = (Q[dst * 3] = Q[src * 3]! + out * Math.cos(l)),
+        v = (Q[dst * 3 + 1] = Q[src * 3 + 1]! + out * Math.sin(l)),
+        f = (Q[dst * 3 + 2] = Q[src * 3 + 2]! + Math.sin(ang) * len * R);
+      place(dst, side * o, v, f);
+    };
+    Q[0] = 0.2;
+    Q[1] = 0.76;
+    Q[2] = -0.16;
+    place(0, side * 0.2, 0.76, -0.16);
+    place(13, side * 0.15, 0.5, -0.4);
+    go(1, 0, 0.36, mix(-1.25, 0.35, spread), 0);
+    go(2, 1, 0.44, mix(1.05, 0.02, spread), 0.35);
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1),
+        ang = mix(-1.35 - 0.22 * t, 0.32 - 2 * t, spread) - sweep * (0.3 + 0.6 * t),
+        len = 0.74 - 0.3 * t ** 1.5;
+      go(3 + 2 * i, 2, len * 0.55, ang, 0.6 + 0.15 * t);
+      go(4 + 2 * i, 3 + 2 * i, len * 0.45, ang - 0.25, 0.85 + 0.15 * t);
+    }
+    // Membrane first: leading edge, a scalloped panel per finger gap, then the trailing sail to the hip.
+    const inner = tone(skin, 0.52),
+      mid = tone(skin, 0.7),
+      outer = tone(skin, 0.9);
+    web(inner, 0, 1, 2);
+    for (let i = 0; i < n - 1; i++) {
+      const k = 3 + 2 * i,
+        shade = i % 2 ? 0.88 : 1;
+      blend(18, k + 1, k + 3, 0.5);
+      blend(18, 18, 2, w.torn ? 0.26 + 0.13 * ((i * 7 + e.id) % 3) : 0.15);
+      web(tone(inner, shade), 2, k, k + 2);
+      web(tone(mid, shade), k, 18, k + 2);
+      web(tone(outer, shade), k, k + 1, 18);
+      web(tone(outer, shade * 0.93), k + 2, 18, k + 3);
+      if (w.runes) {
+        blend(19, k, k + 1, 0.3);
+        blend(20, k + 2, k + 3, 0.3);
+        seg(
+          "pillar",
+          tone(w.runes, 0.6 + 0.4 * Math.sin(time * 3 - i * 0.9)),
+          19,
+          20,
+          r * 0.17,
+          "lit",
+        );
+      }
+    }
+    const last = 1 + 2 * n;
+    blend(18, last + 1, 13, 0.5);
+    blend(18, 18, 1, w.torn ? 0.34 : 0.2);
+    web(inner, 2, last, 1);
+    web(mid, 1, last, 18);
+    web(outer, last, last + 1, 18);
+    web(mid, 1, 18, 13);
+    web(inner, 0, 1, 13);
+    // Skeleton: muscular root, tapering arm, jointed fingers ending in claws.
+    ball(0, skin, r * 2.3);
+    seg("taper", arm, 0, 1, r);
+    seg("taper", arm, 1, 2, r * 0.8);
+    ball(1, joint, r * 1.2);
+    ball(2, joint, r * 1.05);
+    for (let i = 0; i < n; i++) {
+      const k = 3 + 2 * i;
+      seg("taper", arm, 2, k, r * 0.52);
+      seg("cone", i ? arm : claw, k, k + 1, r * 0.42);
+      if (w.spikes) ball(k, joint, r * 0.55);
+    }
+    place(14, side * (Q[6]! + 0.03), Q[7]! + 0.07 * R, Q[8]! + 0.2 * R);
+    seg("cone", claw, 2, 14, r * 0.55);
+    if (w.spikes) {
+      place(15, side * (Q[3]! + 0.03), Q[4]! + 0.12 * R, Q[5]! - 0.2 * R);
+      seg("cone", claw, 1, 15, r * 0.62);
+    }
+    if (w.plated) {
+      blend(16, 0, 1, 0.12);
+      blend(17, 0, 1, 0.88);
+      seg("box", gold, 16, 17, r * 2.7);
+      blend(16, 1, 2, 0.2);
+      blend(17, 1, 2, 0.8);
+      seg("box", brass, 16, 17, r * 2.3);
+    }
+  }
+}
 export function creature(b: Batch, e: Enemy, time: number) {
   const { size: s, kind: k } = e;
   const distance = Math.hypot(e.x, e.z) || 1;
@@ -628,7 +1005,11 @@ export function creature(b: Batch, e: Enemy, time: number) {
   }
   const a = Math.atan2(-x, -z),
     walk = e.state !== "march" ? 0 : Math.sin(time * 8 + e.id * 3);
-  const y = (k === "wing" ? 1.12 + 0.14 * walk : 0.085 + Math.abs(walk) * 0.065) * s;
+  // Fliers ride their own wing beat: the body rises on the downstroke and the head and tail follow.
+  const cycle = time * 1.45 + e.id * 0.37,
+    bob = k === "wing" ? (e.stun > 0 ? 0.4 : 1) * Math.sin(tau * (cycle - 0.25)) : 0,
+    nod = 0.05 * bob;
+  const y = (k === "wing" ? 1.12 + 0.13 * bob : 0.085 + Math.abs(walk) * 0.065) * s;
   const hide =
     e.hit > 0
       ? 0xffddb8
@@ -639,6 +1020,7 @@ export function creature(b: Batch, e: Enemy, time: number) {
           : k === "archer" || k === "summoner"
             ? 0x7834a0
             : 0x9b233e;
+  const style = wingStyles[k];
   const armor = 0x342538,
     red = 0xea4832,
     bone = 0xffcd88;
@@ -671,26 +1053,66 @@ export function creature(b: Batch, e: Enemy, time: number) {
     );
   }
   part("stone", armor, 0, 0.43, -0.09, 0.39, 0.4, 0.53);
-  part("rock", hide, 0, 0.68, 0.19, 0.39, 0.35, 0.38);
-  part("rock", armor, 0, 0.56, 0.43, 0.31, 0.22, 0.22);
-  part("gem", red, 0, 0.94, 0.16, 0.14, 0.22, 0.18);
+  part("rock", hide, 0, 0.68 + nod, 0.19, 0.39, 0.35, 0.38);
+  part("rock", armor, 0, 0.56 + nod, 0.43, 0.31, 0.22, 0.22);
+  part("gem", red, 0, 0.94 + nod, 0.16, 0.14, 0.22, 0.18);
   for (const side of [-1, 1]) {
     const q = walk * side;
     part("rock", hide, side * 0.38, 0.42, 0.11 + q * 0.13, 0.175, 0.32, 0.2, -q * 0.45);
     part("rock", armor, side * 0.38, 0.16, 0.22 + q * 0.14, 0.16, 0.16, 0.21);
     part("rock", hide, side * 0.24, 0.19, -0.31 - q * 0.13, 0.15, 0.21, 0.24, q * 0.5);
-    part("cone", bone, side * 0.32, 0.93, 0.13, 0.115, 0.58, 0.13, -0.62, -side * 0.6);
-    part("gem", 0xffdc3a, side * 0.145, 0.74, 0.505, 0.108, 0.069, 0.078, 0, side * 0.31, true);
-    part("cone", bone, side * 0.19, 0.49, 0.585, 0.046, 0.17, 0.052, Math.PI);
+    part("cone", bone, side * 0.32, 0.93 + nod, 0.13, 0.115, 0.58, 0.13, -0.62, -side * 0.6);
+    part(
+      "gem",
+      0xffdc3a,
+      side * 0.145,
+      0.74 + nod,
+      0.505,
+      0.108,
+      0.069,
+      0.078,
+      0,
+      side * 0.31,
+      true,
+    );
+    part("cone", bone, side * 0.19, 0.49 + nod, 0.585, 0.046, 0.17, 0.052, Math.PI);
     if (s > 1.2 || k === "jammer") {
       part("rock", s > 1.5 ? gold : steel, side * 0.43, 0.71, -0.09, 0.26, 0.23, 0.32);
       part("cone", bone, side * 0.46, 0.95, -0.13, 0.1, 0.37, 0.1, -0.5, -side * 0.43);
     }
-    if (k === "wing")
-      part("gem", hide, side * 0.78, 0.66, -0.15, 0.64, 0.095, 0.47, 0, side * walk * 0.82);
+    if (style) part("stone", armor, side * 0.15, 0.7, -0.17, 0.17, 0.15, 0.21);
+  }
+  if (style) {
+    const ca = Math.cos(a),
+      sa = Math.sin(a);
+    wings(
+      b,
+      e,
+      style,
+      time,
+      cycle,
+      s,
+      e.hit > 0 || e.stun > 0 ? hide : (style.skin ?? hide),
+      bone,
+      (i, u, v, w) => {
+        J[i * 3] = x + (ca * u + sa * w) * s;
+        J[i * 3 + 1] = y + v * s;
+        J[i * 3 + 2] = z + (-sa * u + ca * w) * s;
+      },
+    );
   }
   for (let j = 0; j < 3; j++)
-    part("cone", red, 0, 0.84 - j * 0.085, -0.12 - j * 0.2, 0.115, 0.37, 0.12, -0.79);
+    part(
+      "cone",
+      red,
+      0,
+      0.84 - j * 0.085 - nod * (j + 1) * 0.7,
+      -0.12 - j * 0.2,
+      0.115,
+      0.37,
+      0.12,
+      -0.79,
+    );
   if (["archer", "healer", "summoner", "jammer"].includes(k)) {
     part("pillar", brass, 0.52, 0.69, 0.29, 0.048, 1.34, 0.05);
     part(
